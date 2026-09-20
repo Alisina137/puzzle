@@ -512,6 +512,23 @@ export class PDFGenerator {
   }
 
   /**
+   * Words can be stored with "_" as a readability separator for compound
+   * theme terms (e.g. "SEDIMENT_COMPARTMENT"), used to keep the printed
+   * "Find these words" list readable. The grid — and therefore
+   * placedWords[i].word — only ever contains letters, since "_" is
+   * stripped before placement (see GenerationService.stripForGrid).
+   *
+   * Solution pages need to match a DISPLAYED word (which may have "_")
+   * back to its GRID placement record (which never has "_") via a Map
+   * lookup. Normalizing "_" away — and uppercasing — on both the key
+   * used when building the map AND the key used when looking it up
+   * guarantees the match works regardless of which side has the "_".
+   */
+  private static normalizeForMatch(word: string): string {
+    return word.replace(/_/g, "").toUpperCase();
+  }
+
+  /**
    * Shrinks a single-line label to fit maxWidth, stepping fontSize down in
    * 0.3pt increments before falling back to an ellipsis truncation.
    *
@@ -814,6 +831,16 @@ export class PDFGenerator {
     // re-rendering once if they disagree guarantees correctness
     // regardless of any drift in the estimate.
     const correctedGutter = this.getGutterPoints(renderResult.pageCount);
+
+    // Always log this, not just on mismatch, so you can confirm the final
+    // numbers actually satisfy KDP's minimums before uploading.
+    console.log(
+      `[PDFGenerator] Final page count: ${renderResult.pageCount}, ` +
+        `gutter: ${correctedGutter}pt (${(correctedGutter / 72).toFixed(3)}in), ` +
+        `base left/right margin: ${baseMargins.left}pt/${baseMargins.right}pt, ` +
+        `effective inside margin: ${(baseMargins.left + correctedGutter) / 72}in`,
+    );
+
     if (correctedGutter !== initialGutter) {
       console.warn(
         `[PDFGenerator] Gutter mismatch: estimated ${estimatedTotalPages} pages ` +
@@ -848,7 +875,7 @@ export class PDFGenerator {
         Subject: `${book.puzzleCount} Word Search Puzzles`,
       },
     });
-    this.registerFonts(doc);
+    this.registerFonts(doc, book.targetAudience);
 
     const chunks: Buffer[] = [];
     doc.on("data", (chunk: Buffer) => {
@@ -1021,27 +1048,71 @@ export class PDFGenerator {
     });
   }
 
-  private static registerFonts(doc: PDFKit.PDFDocument): void {
+  /**
+   * Registers real embeddable TTF fonts under the same names used
+   * throughout this file ("Helvetica" / "Helvetica-Bold"), so every
+   * existing .font("Helvetica") / .font("Helvetica-Bold") call
+   * automatically picks up whichever font is chosen here — no other
+   * method in this class needs to change.
+   *
+   * The font FILE backing those two names now depends on the book's
+   * target audience: a playful, rounded font (Fredoka) for Children/
+   * Teenagers, and a more formal serif (Merriweather) for Adults/
+   * Seniors/PuzzleEnthusiasts. Falls back to Liberation Sans if the
+   * audience-specific file is missing, and to PDFKit's built-in standard
+   * font (unembedded) if even that fails — so a missing font file never
+   * crashes the whole export.
+   */
+  private static registerFonts(
+    doc: PDFKit.PDFDocument,
+    targetAudience?: string,
+  ): void {
     const fontDir = path.join(process.cwd(), "fonts");
-    const fontsToRegister: Array<[string, string]> = [
-      ["Helvetica", "LiberationSans-Regular.ttf"],
-      ["Helvetica-Bold", "LiberationSans-Bold.ttf"],
-    ];
 
-    for (const [name, filename] of fontsToRegister) {
+    const PLAYFUL_AUDIENCES = new Set(["Children", "Teenagers"]);
+    const isPlayful = PLAYFUL_AUDIENCES.has(targetAudience || "");
+
+    const primaryFonts: Array<[string, string]> = isPlayful
+      ? [
+          ["Helvetica", "Fredoka-Regular.ttf"],
+          ["Helvetica-Bold", "Fredoka-Bold.ttf"],
+        ]
+      : [
+          ["Helvetica", "Merriweather-Regular.ttf"],
+          ["Helvetica-Bold", "Merriweather-Bold.ttf"],
+        ];
+
+    const fallbackFonts: Record<string, string> = {
+      Helvetica: "LiberationSans-Regular.ttf",
+      "Helvetica-Bold": "LiberationSans-Bold.ttf",
+    };
+
+    for (const [name, filename] of primaryFonts) {
       const fontPath = path.join(fontDir, filename);
       try {
         doc.registerFont(name, fontPath);
       } catch (err) {
-        // Falls back to PDFKit's built-in (non-embedded) standard font
-        // rather than crashing the whole export. KDP will re-flag the
-        // "fonts not embedded" warning in this case, but the book still
-        // generates — better than a hard failure on every export.
         console.warn(
-          `[PDFGenerator] Could not load font file at ${fontPath}. ` +
-            `Falling back to built-in "${name}" (will not be embedded). ` +
+          `[PDFGenerator] Could not load font file at ${fontPath} ` +
+            `(audience: "${targetAudience}"). Falling back to Liberation Sans. ` +
             `Error: ${(err as Error).message}`,
         );
+
+        const fallbackFilename = fallbackFonts[name];
+        const fallbackPath = path.join(fontDir, fallbackFilename);
+        try {
+          doc.registerFont(name, fallbackPath);
+        } catch (fallbackErr) {
+          // Falls back to PDFKit's built-in (non-embedded) standard font
+          // rather than crashing the whole export. KDP will re-flag the
+          // "fonts not embedded" warning in this case, but the book still
+          // generates — better than a hard failure on every export.
+          console.warn(
+            `[PDFGenerator] Could not load fallback font file at ${fallbackPath}. ` +
+              `Falling back to built-in "${name}" (will not be embedded). ` +
+              `Error: ${(fallbackErr as Error).message}`,
+          );
+        }
       }
     }
   }
@@ -1063,7 +1134,7 @@ export class PDFGenerator {
     // ── Layout is now computed top-down from real measurements instead
     // of fixed offsets from centerY. Previously the title rendered at a
     // hard-coded 34pt regardless of length: short titles like
-    // "adult, expert, mix" happened to fit, but anything longer ran past
+    // "adult, mix" happened to fit, but anything longer ran past
     // the decorative border and/or collided with the subtitle line,
     // which sat at a fixed centerY - 40 no matter how tall the title
     // actually rendered. Flowing everything downward from the icon, and
@@ -1407,49 +1478,6 @@ export class PDFGenerator {
    * puzzle-page and solution-page titles start (y=46 / y=50 respectively)
    * so it never collides with the in-page heading.
    */
-  // private static addRunningHeader(
-  //   doc: PDFKit.PDFDocument,
-  //   pageNumber: number,
-  //   bookTitle: string,
-  //   sectionLabel: string,
-  // ): void {
-  //   const pageWidth = doc.page.width;
-  //   const margin = doc.page.margins.left;
-  //   const rightMargin = doc.page.margins.right;
-  //   const isRightHandPage = pageNumber % 2 === 1;
-  //   const contentWidth = pageWidth - margin - rightMargin;
-
-  //   const originalTopMargin = doc.page.margins.top;
-  //   doc.page.margins.top = 0; // draw in the header zone without triggering auto-pagination
-
-  //   doc.fontSize(8).font("Helvetica").fillColor("#9a9aa8");
-
-  //   if (isRightHandPage) {
-  //     // Recto (right-hand) page: section label toward the outer edge
-  //     doc.text(sectionLabel, margin, 18, {
-  //       width: contentWidth,
-  //       align: "right",
-  //       lineBreak: false,
-  //     });
-  //   } else {
-  //     // Verso (left-hand) page: book title toward the outer edge
-  //     doc.text(bookTitle, margin, 18, {
-  //       width: contentWidth,
-  //       align: "left",
-  //       lineBreak: false,
-  //     });
-  //   }
-
-  //   doc
-  //     .moveTo(margin, 34)
-  //     .lineTo(pageWidth - rightMargin, 34)
-  //     .strokeColor("#e5e5ec")
-  //     .lineWidth(0.5)
-  //     .stroke();
-
-  //   doc.page.margins.top = originalTopMargin;
-  // }
-
   private static addRunningHeader(
     doc: PDFKit.PDFDocument,
     pageNumber: number,
@@ -1587,8 +1615,6 @@ export class PDFGenerator {
    * Icons sit at the BOTTOM corners deliberately: the top of the page is
    * already occupied by the running header, page title, and (on puzzle
    * pages) the word-count badge, so top corners would collide with those.
-   * Inset is small enough to stay inside the existing margin band and
-   * never overlaps body content.
    */
   private static drawContentPageFrame(
     doc: PDFKit.PDFDocument,
@@ -1596,30 +1622,57 @@ export class PDFGenerator {
     pageHeight: number,
     variant: "puzzle" | "solution",
   ): void {
-    const inset = 24;
+    // Was a FIXED 24pt inset from the raw page edge on both left and
+    // right, regardless of trim size or page count. Once the gutter
+    // grows past 24pt (e.g. 36pt+ for books over 150 pages), this
+    // decorative border — and its two corner icons — were being drawn
+    // INSIDE the mandatory blank gutter zone. That's the actual cause
+    // of KDP's "insufficient gutter" flag: the gutter math itself was
+    // already correct, but this frame ignored it entirely.
+    //
+    // Fix: derive the left/right inset from THIS page's actual,
+    // already-mirrored margins (doc.page.margins), so the frame can
+    // never sit closer to the spine edge than the real required
+    // margin — no matter how large the gutter grows as page count
+    // increases. A small cosmetic gap keeps the border visually just
+    // inside the margin line rather than exactly on top of it.
+    const COSMETIC_GAP = 6;
+    const leftInset = Math.max(10, doc.page.margins.left - COSMETIC_GAP);
+    const rightInset = Math.max(10, doc.page.margins.right - COSMETIC_GAP);
+    // Top/bottom don't involve the gutter (that's strictly an inside/
+    // spine-margin concept) — keep the original fixed inset, which
+    // already comfortably clears KDP's 0.25in outer-margin minimum.
+    const topBottomInset = 24;
+
     const frameColor = "#e2e2ec";
     const iconColor = "#c7c7dc";
     const iconSize = 11;
 
     doc
       .roundedRect(
-        inset,
-        inset,
-        pageWidth - inset * 2,
-        pageHeight - inset * 2,
+        leftInset,
+        topBottomInset,
+        pageWidth - leftInset - rightInset,
+        pageHeight - topBottomInset * 2,
         6,
       )
       .strokeColor(frameColor)
       .lineWidth(0.75)
       .stroke();
 
-    const bottomY = pageHeight - inset - 15;
-    this.drawMagnifyingGlassIcon(doc, inset + 13, bottomY, iconSize, iconColor);
+    const bottomY = pageHeight - topBottomInset - 15;
+    this.drawMagnifyingGlassIcon(
+      doc,
+      leftInset + 13,
+      bottomY,
+      iconSize,
+      iconColor,
+    );
 
     if (variant === "puzzle") {
       this.drawQuestionMarkIcon(
         doc,
-        pageWidth - inset - 13,
+        pageWidth - rightInset - 13,
         bottomY,
         iconSize + 4,
         iconColor,
@@ -1627,7 +1680,7 @@ export class PDFGenerator {
     } else {
       this.drawKeyIcon(
         doc,
-        pageWidth - inset - 13,
+        pageWidth - rightInset - 13,
         bottomY,
         iconSize + 3,
         iconColor,
@@ -1939,6 +1992,11 @@ export class PDFGenerator {
       const row = i % totalRows;
       const x = margin + col * columnWidth;
       const y = yPos + row * wordRowHeight;
+      // words[i] may contain "_" as a readability separator (e.g.
+      // "SEDIMENT_COMPARTMENT") — printed here as-is, on purpose, so the
+      // reader sees the compound term split into readable parts. Only
+      // the GRID itself never contains "_" (stripped upstream during
+      // generation, see GenerationService.stripForGrid).
       const word = this.safeText(words[i]);
       const label = `${i + 1}. ${word}`;
       const availableLabelWidth = columnWidth - 6;
@@ -2129,11 +2187,17 @@ export class PDFGenerator {
 
     const gridSize = grid.length;
 
-    // Build the placed-word lookup FIRST, so the word list can draw direction arrows
+    // Build the placed-word lookup FIRST, so the word list can draw
+    // direction arrows. Keyed by the "_"-stripped, uppercased form (see
+    // normalizeForMatch) so a displayed word like "SEDIMENT_COMPARTMENT"
+    // — which never appears with "_" in placedWords, since the grid only
+    // ever contains letters — can still be matched back to its placement.
     const wordMap = new Map<string, NormalizedPlacedWord>();
     for (const pw of placedWords) {
       const normalized = this.normalizePlacedWord(pw);
-      if (normalized.word) wordMap.set(normalized.word, normalized);
+      if (normalized.word) {
+        wordMap.set(this.normalizeForMatch(normalized.word), normalized);
+      }
     }
 
     // ── Left: single-column word list with direction arrows ──
@@ -2170,7 +2234,7 @@ export class PDFGenerator {
 
     for (let i = 0; i < words.length; i++) {
       const word = this.safeText(words[i]);
-      const info = wordMap.get(word);
+      const info = wordMap.get(this.normalizeForMatch(word));
       const y = bodyTop + i * rowH;
 
       const color =
@@ -2190,7 +2254,8 @@ export class PDFGenerator {
       // Long theme words (e.g. "WOMENSWORLDCUP") could overflow this
       // column at the base word-list font size and wrap onto — and
       // visually collide with — the row below it. Shrink per-item
-      // instead of letting that happen.
+      // instead of letting that happen. Printed WITH any "_" intact —
+      // only the lookup above strips it.
       const label = `${i + 1}. ${word}`;
       const fit = this.fitTextToWidth(doc, label, textWidth, wordFontSize, 5);
 
@@ -2242,7 +2307,7 @@ export class PDFGenerator {
 
     for (const word of words) {
       const cleanWord = this.safeText(word);
-      const info = wordMap.get(cleanWord);
+      const info = wordMap.get(this.normalizeForMatch(cleanWord));
       if (!info) continue;
 
       const color = wordColors.get(cleanWord) || this.SOLUTION_GRID_COLORS[0];
@@ -2316,7 +2381,7 @@ export class PDFGenerator {
       items.push({
         word,
         label,
-        info: wordMap.get(word),
+        info: wordMap.get(this.normalizeForMatch(word)),
         x,
         row,
         color,
@@ -2347,13 +2412,17 @@ export class PDFGenerator {
     boxWidth: number,
     arrowGap: number,
     itemGap: number,
+    columnCount: number,
   ): {
     items: WordFlowItem[];
     rowCount: number;
     fontSize: number;
     rowH: number;
   } {
-    const COLUMNS = 3;
+    // Was a fixed 3 — now driven by the caller based on grid size: 6x9
+    // trim puzzles (grid <=15) use 2 columns, 8.25x11/8.5x11 trim puzzles
+    // with 16-18 grids keep the original 3 columns.
+    const COLUMNS = columnCount;
     const MAX_FONT = 6.5;
     const MIN_FONT = 4.5;
     const FONT_STEP = 0.3;
@@ -2454,7 +2523,7 @@ export class PDFGenerator {
         items.push({
           word,
           label,
-          info: wordMap.get(word),
+          info: wordMap.get(this.normalizeForMatch(word)),
           x: columnX[colPos],
           row: rowPos,
           color,
@@ -2517,17 +2586,28 @@ export class PDFGenerator {
 
     const gridSize = grid.length;
 
-    // Build the placed-word lookup FIRST, so the word list can draw direction arrows
+    // Build the placed-word lookup FIRST, so the word list can draw
+    // direction arrows. Keyed by the "_"-stripped, uppercased form (see
+    // normalizeForMatch) so a displayed word like "SEDIMENT_COMPARTMENT"
+    // still matches its (letters-only) grid placement record.
     const wordMap = new Map<string, NormalizedPlacedWord>();
     for (const pw of placedWords) {
       const normalized = this.normalizePlacedWord(pw);
-      if (normalized.word) wordMap.set(normalized.word, normalized);
+      if (normalized.word) {
+        wordMap.set(this.normalizeForMatch(normalized.word), normalized);
+      }
     }
 
     // ── Word-list sizing: prefer a clean 3-per-row grid, shrinking font
     // size first before ever letting a row drop below 3 items ──
+    // ── Word-list column count depends on grid size: 6x9 trim books
+    // (grid <=15) use 2 columns for more breathing room per word; the
+    // 8.25x11/8.5x11 trim books with 16-18 grids (still using this mini
+    // 4-per-page layout, per LARGE_GRID_THRESHOLD) keep 3 columns.
+    const columnCount = gridSize <= 15 ? 2 : 3;
+
     const arrowGap = 2;
-    const itemGap = 4;
+    const itemGap = 8;
 
     const layout = this.layoutSolutionWordList(
       doc,
@@ -2536,6 +2616,7 @@ export class PDFGenerator {
       boxWidth,
       arrowGap,
       itemGap,
+      columnCount,
     );
     const wordFontSize = layout.fontSize;
     const rowH = layout.rowH;
@@ -2641,7 +2722,7 @@ export class PDFGenerator {
     // ── Circle each found word on the grid, reusing the same colors ──
     for (const word of words) {
       const cleanWord = this.safeText(word);
-      const info = wordMap.get(cleanWord);
+      const info = wordMap.get(this.normalizeForMatch(cleanWord));
       if (!info) continue;
 
       const color = wordColors.get(cleanWord) || this.SOLUTION_GRID_COLORS[0];
@@ -2989,11 +3070,14 @@ export class PDFGenerator {
       ? puzzleData.placedWords
       : [];
 
+    // Keyed by the "_"-stripped, uppercased form (see normalizeForMatch)
+    // so a displayed word like "SEDIMENT_COMPARTMENT" still matches its
+    // (letters-only) grid placement record.
     const wordMap = new Map<string, NormalizedPlacedWord>();
     for (const placedWord of placedWords) {
       const normalized = this.normalizePlacedWord(placedWord);
       if (normalized.word) {
-        wordMap.set(normalized.word, normalized);
+        wordMap.set(this.normalizeForMatch(normalized.word), normalized);
       }
     }
 
@@ -3027,7 +3111,7 @@ export class PDFGenerator {
       }
 
       const word = this.safeText(words[i]);
-      const info = wordMap.get(word);
+      const info = wordMap.get(this.normalizeForMatch(word));
 
       let coordinateText = "Location unavailable";
       if (info) {

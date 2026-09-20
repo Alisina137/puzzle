@@ -135,10 +135,15 @@ export class GenerationService {
         );
 
         eligibleWords = normalizedThemeWords.filter((word) => {
+          // Length checks must be against the LETTERS that actually get placed,
+          // not the display string — "SEDIMENT_COMPARTMENT" is longer as text
+          // than it is as grid letters, so checking the raw length here would
+          // wrongly reject (or wrongly accept) words based on their "_".
+          const gridLength = this.stripForGrid(word).length;
           const validLength =
-            word.length >= settings.minWordLength &&
-            word.length <= settings.maxWordLength;
-          const fitsGrid = word.length <= settings.gridSize;
+            gridLength >= settings.minWordLength &&
+            gridLength <= settings.maxWordLength;
+          const fitsGrid = gridLength <= settings.gridSize;
           return validLength && fitsGrid;
         });
 
@@ -624,12 +629,13 @@ export class GenerationService {
           ),
         ];
         const eligibleWords = normalized.filter((word) => {
+          const gridLength = this.stripForGrid(word).length;
           const validLength =
-            word.length >= settings.minWordLength &&
-            word.length <= settings.maxWordLength;
+            gridLength >= settings.minWordLength &&
+            gridLength <= settings.maxWordLength;
           return (
             validLength &&
-            word.length <= settings.gridSize &&
+            gridLength <= settings.gridSize &&
             !usedWords.includes(word)
           );
         });
@@ -701,6 +707,14 @@ export class GenerationService {
     puzzleMetadata?: { theme: string; domain: string; domains: string[] },
   ): Promise<{ success: boolean; puzzle?: any; error?: string }> {
     try {
+      // "words" may contain "_" as a readability separator (e.g.
+      // "SEDIMENT_COMPARTMENT"). displayWords keeps that form — it's
+      // what gets saved and printed in the puzzle's word list.
+      // placementWords strips it down to the letters that actually get
+      // placed into the grid; "_" must never appear as a grid cell.
+      const displayWords = words;
+      const placementWords = words.map((w) => this.stripForGrid(w));
+
       const gridResult = GridGenerator.generate({
         difficulty: "medium",
         size: settings.gridSize,
@@ -710,7 +724,7 @@ export class GenerationService {
 
       const allowedDirections = this.getAllowedDirections(settings.directions);
 
-      const placement = WordPlacer.placeWords(grid, words, {
+      const placement = WordPlacer.placeWords(grid, placementWords, {
         maxAttempts: 100,
         allowBackwards: settings.allowReverse,
         randomizeDirection: true,
@@ -732,8 +746,8 @@ export class GenerationService {
       const difficultyFactors = {
         gridSize: grid.length,
         wordCount: placedWords.length,
-        minWordLength: Math.min(...words.map((word) => word.length)),
-        maxWordLength: Math.max(...words.map((word) => word.length)),
+        minWordLength: Math.min(...placementWords.map((word) => word.length)),
+        maxWordLength: Math.max(...placementWords.map((word) => word.length)),
         directions: this.getDirectionsCount(placedWords),
         allowReverse: settings.allowReverse,
         overlap: settings.overlap,
@@ -745,7 +759,7 @@ export class GenerationService {
 
       const validation = PuzzleValidator.validatePuzzle(
         placement.grid,
-        words,
+        placementWords,
         placement.placedWords,
       );
 
@@ -758,7 +772,7 @@ export class GenerationService {
 
       const fingerprint = DuplicateDetector.createFingerprint(
         placement.grid,
-        words,
+        placementWords,
         placement.placedWords,
       );
 
@@ -784,7 +798,7 @@ export class GenerationService {
       const verification = SolutionGenerator.verifySolution(
         solution,
         placement.grid,
-        words,
+        placementWords,
       );
 
       if (!verification.valid) {
@@ -794,10 +808,14 @@ export class GenerationService {
         };
       }
 
+      // Save with displayWords ("_" intact) so the printed word list
+      // reads naturally, while placement.placedWords (built from the
+      // stripped placementWords) reflects only the letters actually
+      // sitting in the grid.
       await this.savePuzzle(
         bookId,
         placement,
-        words,
+        displayWords,
         solution,
         validation.score,
         difficultyScore,
@@ -831,6 +849,17 @@ export class GenerationService {
       default:
         return "medium";
     }
+  }
+
+  /**
+   * Words can contain "_" as a readability separator for compound theme
+   * terms (e.g. "SEDIMENT_COMPARTMENT"). "_" is not a letter and must
+   * never appear in the actual grid — this strips it down to the letters
+   * that actually get placed. The original (with "_") is kept separately
+   * wherever the word needs to be displayed/printed.
+   */
+  private static stripForGrid(word: string): string {
+    return word.replace(/_/g, "");
   }
 
   /**

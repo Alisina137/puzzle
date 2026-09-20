@@ -66,7 +66,6 @@ const difficultyLevels = [
   { value: "Easy", label: "🟢 Easy" },
   { value: "Medium", label: "🟡 Medium" },
   { value: "Hard", label: "🔴 Hard" },
-  { value: "Expert", label: "⚫ Expert" },
 ];
 
 const puzzleCountPresets = [10, 25, 50, 100, 200];

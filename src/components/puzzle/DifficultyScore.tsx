@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 interface DifficultyScoreProps {
   score: number;
-  label: "Easy" | "Medium" | "Hard" | "Expert";
+  label: "Easy" | "Medium" | "Hard";
   showBreakdown?: boolean;
   breakdown?: {
     gridSizeScore: number;
@@ -40,8 +40,6 @@ export function DifficultyScore({
         return "text-yellow-700 bg-yellow-100";
       case "Hard":
         return "text-orange-700 bg-orange-100";
-      case "Expert":
-        return "text-red-700 bg-red-100";
       default:
         return "text-gray-700 bg-gray-100";
     }
@@ -55,7 +53,7 @@ export function DifficultyScore({
           <span
             className={cn(
               "px-2 py-0.5 text-xs font-semibold rounded-full",
-              getLabelColor(label)
+              getLabelColor(label),
             )}
           >
             {label}
@@ -66,7 +64,10 @@ export function DifficultyScore({
 
       <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
         <div
-          className={cn("h-full rounded-full transition-all duration-500", getColor(score))}
+          className={cn(
+            "h-full rounded-full transition-all duration-500",
+            getColor(score),
+          )}
           style={{ width: `${Math.min(score, 100)}%` }}
         />
       </div>
@@ -75,31 +76,45 @@ export function DifficultyScore({
         <div className="mt-3 space-y-1.5 text-xs">
           <div className="flex items-center justify-between">
             <span className="text-gray-600">Grid Size</span>
-            <span className="font-medium text-gray-900">{breakdown.gridSizeScore}/100</span>
+            <span className="font-medium text-gray-900">
+              {breakdown.gridSizeScore}/100
+            </span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-gray-600">Word Count</span>
-            <span className="font-medium text-gray-900">{breakdown.wordCountScore}/100</span>
+            <span className="font-medium text-gray-900">
+              {breakdown.wordCountScore}/100
+            </span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-gray-600">Word Length</span>
-            <span className="font-medium text-gray-900">{breakdown.wordLengthScore}/100</span>
+            <span className="font-medium text-gray-900">
+              {breakdown.wordLengthScore}/100
+            </span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-gray-600">Directions</span>
-            <span className="font-medium text-gray-900">{breakdown.directionsScore}/100</span>
+            <span className="font-medium text-gray-900">
+              {breakdown.directionsScore}/100
+            </span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-gray-600">Reverse Words</span>
-            <span className="font-medium text-gray-900">{breakdown.reverseScore}/100</span>
+            <span className="font-medium text-gray-900">
+              {breakdown.reverseScore}/100
+            </span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-gray-600">Word Overlap</span>
-            <span className="font-medium text-gray-900">{breakdown.overlapScore}/100</span>
+            <span className="font-medium text-gray-900">
+              {breakdown.overlapScore}/100
+            </span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-gray-600">Vocabulary Level</span>
-            <span className="font-medium text-gray-900">{breakdown.vocabularyScore}/100</span>
+            <span className="font-medium text-gray-900">
+              {breakdown.vocabularyScore}/100
+            </span>
           </div>
         </div>
       )}

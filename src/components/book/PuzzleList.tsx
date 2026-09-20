@@ -116,8 +116,6 @@ export function PuzzleList({
         return "bg-yellow-100 text-yellow-700";
       case "Hard":
         return "bg-orange-100 text-orange-700";
-      case "Expert":
-        return "bg-red-100 text-red-700";
       default:
         return "bg-gray-100 text-gray-700";
     }
@@ -154,8 +152,9 @@ export function PuzzleList({
             "flex items-center gap-4 p-3 bg-white rounded-lg border transition-all duration-200 cursor-grab",
             "hover:border-blue-300 hover:shadow-sm",
             draggingIndex === index && "opacity-50",
-            dragOverIndex === index && "border-blue-500 bg-blue-50 shadow-md scale-[1.02]",
-            isUpdating && "cursor-default opacity-70"
+            dragOverIndex === index &&
+              "border-blue-500 bg-blue-50 shadow-md scale-[1.02]",
+            isUpdating && "cursor-default opacity-70",
           )}
         >
           <div className="flex items-center justify-center text-gray-400 cursor-grab">
@@ -176,17 +175,16 @@ export function PuzzleList({
             <span
               className={cn(
                 "px-2 py-0.5 text-xs font-semibold rounded-full",
-                getDifficultyColor(puzzle.difficultyLabel)
+                getDifficultyColor(puzzle.difficultyLabel),
               )}
             >
               {puzzle.difficultyLabel}
-              {puzzle.difficultyScore !== undefined && ` (${puzzle.difficultyScore})`}
+              {puzzle.difficultyScore !== undefined &&
+                ` (${puzzle.difficultyScore})`}
             </span>
           )}
 
-          <div className="text-xs text-gray-400">
-            #{puzzle.id.slice(0, 6)}
-          </div>
+          <div className="text-xs text-gray-400">#{puzzle.id.slice(0, 6)}</div>
         </div>
       ))}
     </div>

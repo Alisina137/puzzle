@@ -2,7 +2,7 @@
 
 export type VocabularyDifficulty = "simple" | "intermediate" | "hard";
 
-export type BookDifficulty = "Easy" | "Medium" | "Hard" | "Expert";
+export type BookDifficulty = "Easy" | "Medium" | "Hard";
 
 export type WordSelectionMode = "single-domain" | "mixed-domain";
 

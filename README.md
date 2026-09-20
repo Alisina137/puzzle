@@ -5,6 +5,7 @@ A professional puzzle book creation and KDP publishing platform that generates t
 ## Features
 
 ### Core Features
+
 - Smart Book Creation — Configure books with title, theme, puzzle count, target audience, and difficulty level
 - Intelligent Difficulty Engine — Auto-recommend and validate puzzle settings based on audience and difficulty
 - Background Generation — Asynchronous puzzle generation with BullMQ and Redis
@@ -12,6 +13,7 @@ A professional puzzle book creation and KDP publishing platform that generates t
 - Quality Validation — Automatic quality scoring with actionable recommendations
 
 ### Book Management
+
 - Book Dashboard — View statistics, book status, and recent books
 - Puzzle Reordering — Drag-and-drop puzzle reordering
 - Puzzle Regeneration — Regenerate individual puzzles
@@ -19,17 +21,20 @@ A professional puzzle book creation and KDP publishing platform that generates t
 - Book Preview — Full book preview with solutions toggle
 
 ### Difficulty & Quality
-- Difficulty Scoring — Each puzzle scored 0-100 with labels (Easy, Medium, Hard, Expert)
+
+- Difficulty Scoring — Each puzzle scored 0-100 with labels (Easy, Medium, Hard)
 - Auto-Regeneration — Automatically regenerates puzzles that don't meet target difficulty
 - Quality Dashboard — Comprehensive quality metrics and recommendations
 - One-Click Fixes — Apply quality recommendations with one click
 
 ### KDP Publishing
+
 - KDP Configuration — Trim sizes, margins, bleed, large print mode
 - KDP Preflight — Validate books against KDP requirements
 - KDP-Ready PDF — Export print-ready PDFs
 
 ### Export Options
+
 - PDF Export — Professional PDF generation
 - DOCX Export — Editable Word document export
 - Solutions Export — Export solutions separately (PDF/TXT)
@@ -49,6 +54,7 @@ A professional puzzle book creation and KDP publishing platform that generates t
 ## Getting Started
 
 ### Prerequisites
+
 - Node.js 20+
 - npm or yarn
 - PostgreSQL database (Neon recommended)
@@ -79,29 +85,29 @@ A professional puzzle book creation and KDP publishing platform that generates t
 
 ### Environment Variables
 
-| Variable | Description | Required |
-|----------|-------------|----------|
-| DATABASE_URL | PostgreSQL connection string | Yes |
-| NEXTAUTH_SECRET | Auth.js secret key | Yes |
-| NEXTAUTH_URL | Application URL (http://localhost:3000) | Yes |
-| UPSTASH_REDIS_REST_URL | Upstash Redis REST URL | Yes |
-| UPSTASH_REDIS_REST_TOKEN | Upstash Redis REST Token | Yes |
-| REDIS_URL | Redis connection string | Yes |
-| NEXT_PUBLIC_APP_URL | Public app URL | No |
+| Variable                 | Description                             | Required |
+| ------------------------ | --------------------------------------- | -------- |
+| DATABASE_URL             | PostgreSQL connection string            | Yes      |
+| NEXTAUTH_SECRET          | Auth.js secret key                      | Yes      |
+| NEXTAUTH_URL             | Application URL (http://localhost:3000) | Yes      |
+| UPSTASH_REDIS_REST_URL   | Upstash Redis REST URL                  | Yes      |
+| UPSTASH_REDIS_REST_TOKEN | Upstash Redis REST Token                | Yes      |
+| REDIS_URL                | Redis connection string                 | Yes      |
+| NEXT_PUBLIC_APP_URL      | Public app URL                          | No       |
 
 ## Development Commands
 
-| Command | Description |
-|---------|-------------|
-| npm run dev | Start development server |
-| npm run worker | Start BullMQ worker |
-| npm run dev:all | Start both server and worker |
-| npm run build | Build for production |
-| npm run lint | Run ESLint |
+| Command            | Description                  |
+| ------------------ | ---------------------------- |
+| npm run dev        | Start development server     |
+| npm run worker     | Start BullMQ worker          |
+| npm run dev:all    | Start both server and worker |
+| npm run build      | Build for production         |
+| npm run lint       | Run ESLint                   |
 | npm run type-check | Run TypeScript type checking |
-| npm run db:push | Push schema to database |
-| npm run db:seed | Seed database with defaults |
-| npm run db:studio | Open Prisma Studio |
+| npm run db:push    | Push schema to database      |
+| npm run db:seed    | Seed database with defaults  |
+| npm run db:studio  | Open Prisma Studio           |
 
 ## License
 

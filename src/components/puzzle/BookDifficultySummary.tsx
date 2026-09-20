@@ -20,8 +20,10 @@ export function BookDifficultySummary({
   className,
 }: BookDifficultySummaryProps) {
   // Filter out puzzles without difficulty data
-  const validPuzzles = puzzles.filter(p => p.difficultyScore !== null && p.difficultyLabel !== null);
-  
+  const validPuzzles = puzzles.filter(
+    (p) => p.difficultyScore !== null && p.difficultyLabel !== null,
+  );
+
   if (validPuzzles.length === 0) {
     return (
       <div className={cn("text-center py-8 text-gray-500", className)}>
@@ -31,7 +33,7 @@ export function BookDifficultySummary({
     );
   }
 
-  const scores = validPuzzles.map(p => p.difficultyScore as number);
+  const scores = validPuzzles.map((p) => p.difficultyScore as number);
   const avgScore = scores.reduce((a, b) => a + b, 0) / scores.length;
   const minScore = Math.min(...scores);
   const maxScore = Math.max(...scores);
@@ -39,10 +41,9 @@ export function BookDifficultySummary({
 
   // Count distribution
   const distribution = {
-    Easy: validPuzzles.filter(p => p.difficultyLabel === "Easy").length,
-    Medium: validPuzzles.filter(p => p.difficultyLabel === "Medium").length,
-    Hard: validPuzzles.filter(p => p.difficultyLabel === "Hard").length,
-    Expert: validPuzzles.filter(p => p.difficultyLabel === "Expert").length,
+    Easy: validPuzzles.filter((p) => p.difficultyLabel === "Easy").length,
+    Medium: validPuzzles.filter((p) => p.difficultyLabel === "Medium").length,
+    Hard: validPuzzles.filter((p) => p.difficultyLabel === "Hard").length,
   };
 
   // Determine consistency
@@ -64,8 +65,6 @@ export function BookDifficultySummary({
         return "text-yellow-700 bg-yellow-100";
       case "Hard":
         return "text-orange-700 bg-orange-100";
-      case "Expert":
-        return "text-red-700 bg-red-100";
       default:
         return "text-gray-700 bg-gray-100";
     }
@@ -79,8 +78,6 @@ export function BookDifficultySummary({
         return "bg-yellow-500";
       case "Hard":
         return "bg-orange-500";
-      case "Expert":
-        return "bg-red-500";
       default:
         return "bg-gray-500";
     }
@@ -92,13 +89,15 @@ export function BookDifficultySummary({
     <div className={cn("space-y-6", className)}>
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h3 className="text-lg font-semibold text-gray-900">Book Difficulty Summary</h3>
+        <h3 className="text-lg font-semibold text-gray-900">
+          Book Difficulty Summary
+        </h3>
         <div className="flex items-center gap-2">
           <span className="text-sm text-gray-600">Target:</span>
           <span
             className={cn(
               "px-2 py-0.5 text-xs font-semibold rounded-full",
-              getTargetLabelColor(targetDifficulty)
+              getTargetLabelColor(targetDifficulty),
             )}
           >
             {targetDifficulty}
@@ -110,7 +109,9 @@ export function BookDifficultySummary({
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div className="p-3 bg-gray-50 rounded-lg">
           <p className="text-xs text-gray-500">Avg Score</p>
-          <p className="text-xl font-bold text-gray-900">{Math.round(avgScore)}/100</p>
+          <p className="text-xl font-bold text-gray-900">
+            {Math.round(avgScore)}/100
+          </p>
         </div>
         <div className="p-3 bg-gray-50 rounded-lg">
           <p className="text-xs text-gray-500">Range</p>
@@ -129,7 +130,9 @@ export function BookDifficultySummary({
           <p className="text-xs text-gray-500">Puzzles</p>
           <p className="text-xl font-bold text-gray-900">
             {validPuzzles.length}
-            <span className="text-sm font-normal text-gray-400 ml-1">/ {puzzles.length}</span>
+            <span className="text-sm font-normal text-gray-400 ml-1">
+              / {puzzles.length}
+            </span>
           </p>
         </div>
       </div>
@@ -148,7 +151,10 @@ export function BookDifficultySummary({
               </div>
               <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
                 <div
-                  className={cn("h-full rounded-full transition-all duration-500", getBarColor(label))}
+                  className={cn(
+                    "h-full rounded-full transition-all duration-500",
+                    getBarColor(label),
+                  )}
                   style={{ width: `${(count / maxCount) * 100}%` }}
                 />
               </div>
@@ -172,10 +178,12 @@ export function BookDifficultySummary({
               <p className="text-sm font-semibold text-gray-900">
                 {puzzle.difficultyScore}
               </p>
-              <p className={cn(
-                "text-xs px-1.5 py-0.5 rounded-full inline-block",
-                getTargetLabelColor(puzzle.difficultyLabel || "Unknown")
-              )}>
+              <p
+                className={cn(
+                  "text-xs px-1.5 py-0.5 rounded-full inline-block",
+                  getTargetLabelColor(puzzle.difficultyLabel || "Unknown"),
+                )}
+              >
                 {puzzle.difficultyLabel}
               </p>
             </div>

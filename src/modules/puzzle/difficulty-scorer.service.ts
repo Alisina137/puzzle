@@ -11,7 +11,7 @@ export interface DifficultyFactors {
 
 export interface DifficultyScore {
   score: number; // 0-100
-  label: "Easy" | "Medium" | "Hard" | "Expert";
+  label: "Easy" | "Medium" | "Hard";
   breakdown: {
     gridSizeScore: number;
     wordCountScore: number;
@@ -204,13 +204,10 @@ export class DifficultyScorer {
   /**
    * Get difficulty label based on score
    */
-  private static getLabel(
-    score: number,
-  ): "Easy" | "Medium" | "Hard" | "Expert" {
-    if (score <= 25) return "Easy";
-    if (score <= 50) return "Medium";
-    if (score <= 75) return "Hard";
-    return "Expert";
+  private static getLabel(score: number): "Easy" | "Medium" | "Hard" {
+    if (score <= 30) return "Easy";
+    if (score <= 60) return "Medium";
+    return "Hard";
   }
 
   /**
@@ -219,13 +216,11 @@ export class DifficultyScorer {
   static getTargetRange(difficulty: string): { min: number; max: number } {
     switch (difficulty?.toLowerCase()) {
       case "easy":
-        return { min: 0, max: 30 };
+        return { min: 0, max: 35 };
       case "medium":
-        return { min: 25, max: 60 };
+        return { min: 30, max: 70 };
       case "hard":
-        return { min: 50, max: 80 };
-      case "expert":
-        return { min: 70, max: 100 };
+        return { min: 60, max: 100 };
       default:
         return { min: 0, max: 100 };
     }

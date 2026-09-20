@@ -1,0 +1,580 @@
+{
+  "theme": "World Geography",
+  "focusAreas": [
+    "countries and nations",
+    "cities and capitals",
+    "continents and world regions",
+    "landmarks and famous places",
+    "mountains and mountain ranges",
+    "rivers, lakes, oceans, and seas",
+    "islands and archipelagos",
+    "landforms and natural features",
+    "cultures and peoples",
+    "political geography",
+    "physical geography",
+    "climate and environmental regions"
+  ],
+  "domainCount": 50,
+  "domains": [
+    {
+      "id": 11,
+      "name": "European Geography",
+      "description": "Vocabulary-rich world geography domain covering european geography and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "VERY_HIGH",
+      "priority": 11,
+      "generationFocus": [
+        "major european geography",
+        "european geography classifications",
+        "european geography geographic features",
+        "european geography regional patterns",
+        "european geography specialized terminology"
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Asian Geography",
+      "description": "Vocabulary-rich world geography domain covering asian geography and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "VERY_HIGH",
+      "priority": 12,
+      "generationFocus": [
+        "major asian geography",
+        "asian geography classifications",
+        "asian geography geographic features",
+        "asian geography regional patterns",
+        "asian geography specialized terminology"
+      ]
+    },
+    {
+      "id": 13,
+      "name": "African Geography",
+      "description": "Vocabulary-rich world geography domain covering african geography and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "VERY_HIGH",
+      "priority": 13,
+      "generationFocus": [
+        "major african geography",
+        "african geography classifications",
+        "african geography geographic features",
+        "african geography regional patterns",
+        "african geography specialized terminology"
+      ]
+    },
+    {
+      "id": 14,
+      "name": "North American Geography",
+      "description": "Vocabulary-rich world geography domain covering north american geography and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "VERY_HIGH",
+      "priority": 14,
+      "generationFocus": [
+        "major north american geography",
+        "north american geography classifications",
+        "north american geography geographic features",
+        "north american geography regional patterns",
+        "north american geography specialized terminology"
+      ]
+    },
+    {
+      "id": 15,
+      "name": "South American Geography",
+      "description": "Vocabulary-rich world geography domain covering south american geography and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "VERY_HIGH",
+      "priority": 15,
+      "generationFocus": [
+        "major south american geography",
+        "south american geography classifications",
+        "south american geography geographic features",
+        "south american geography regional patterns",
+        "south american geography specialized terminology"
+      ]
+    },
+    {
+      "id": 16,
+      "name": "Oceanian and Pacific Geography",
+      "description": "Vocabulary-rich world geography domain covering oceanian and pacific geography and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "VERY_HIGH",
+      "priority": 16,
+      "generationFocus": [
+        "major oceanian pacific geography",
+        "oceanian pacific geography classifications",
+        "oceanian pacific geography geographic features",
+        "oceanian pacific geography regional patterns",
+        "oceanian pacific geography specialized terminology"
+      ]
+    },
+    {
+      "id": 17,
+      "name": "Polar Geography",
+      "description": "Vocabulary-rich world geography domain covering polar geography and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "HIGH",
+      "priority": 17,
+      "generationFocus": [
+        "major polar geography",
+        "polar geography classifications",
+        "polar geography geographic features",
+        "polar geography regional patterns",
+        "polar geography specialized terminology"
+      ]
+    },
+    {
+      "id": 18,
+      "name": "Deserts and Arid Regions",
+      "description": "Vocabulary-rich world geography domain covering deserts and arid regions and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "HIGH",
+      "priority": 18,
+      "generationFocus": [
+        "major deserts arid regions",
+        "deserts arid regions classifications",
+        "deserts arid regions geographic features",
+        "deserts arid regions regional patterns",
+        "deserts arid regions specialized terminology"
+      ]
+    },
+    {
+      "id": 19,
+      "name": "Volcanoes and Volcanic Regions",
+      "description": "Vocabulary-rich world geography domain covering volcanoes and volcanic regions and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "HIGH",
+      "priority": 19,
+      "generationFocus": [
+        "major volcanoes volcanic regions",
+        "volcanoes volcanic regions classifications",
+        "volcanoes volcanic regions geographic features",
+        "volcanoes volcanic regions regional patterns",
+        "volcanoes volcanic regions specialized terminology"
+      ]
+    },
+    {
+      "id": 20,
+      "name": "Landforms and Terrain",
+      "description": "Vocabulary-rich world geography domain covering landforms and terrain and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "VERY_HIGH",
+      "priority": 20,
+      "generationFocus": [
+        "major landforms terrain",
+        "landforms terrain classifications",
+        "landforms terrain geographic features",
+        "landforms terrain regional patterns",
+        "landforms terrain specialized terminology"
+      ]
+    },
+    {
+      "id": 21,
+      "name": "Peninsulas, Capes and Headlands",
+      "description": "Vocabulary-rich world geography domain covering peninsulas, capes and headlands and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "HIGH",
+      "priority": 21,
+      "generationFocus": [
+        "major peninsulas, capes headlands",
+        "peninsulas, capes headlands classifications",
+        "peninsulas, capes headlands geographic features",
+        "peninsulas, capes headlands regional patterns",
+        "peninsulas, capes headlands specialized terminology"
+      ]
+    },
+    {
+      "id": 22,
+      "name": "Straits, Channels and Passages",
+      "description": "Vocabulary-rich world geography domain covering straits, channels and passages and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "HIGH",
+      "priority": 22,
+      "generationFocus": [
+        "major straits, channels passages",
+        "straits, channels passages classifications",
+        "straits, channels passages geographic features",
+        "straits, channels passages regional patterns",
+        "straits, channels passages specialized terminology"
+      ]
+    },
+    {
+      "id": 23,
+      "name": "Bays, Gulfs and Inlets",
+      "description": "Vocabulary-rich world geography domain covering bays, gulfs and inlets and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "HIGH",
+      "priority": 23,
+      "generationFocus": [
+        "major bays, gulfs inlets",
+        "bays, gulfs inlets classifications",
+        "bays, gulfs inlets geographic features",
+        "bays, gulfs inlets regional patterns",
+        "bays, gulfs inlets specialized terminology"
+      ]
+    },
+    {
+      "id": 24,
+      "name": "Valleys, Canyons and Gorges",
+      "description": "Vocabulary-rich world geography domain covering valleys, canyons and gorges and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "HIGH",
+      "priority": 24,
+      "generationFocus": [
+        "major valleys, canyons gorges",
+        "valleys, canyons gorges classifications",
+        "valleys, canyons gorges geographic features",
+        "valleys, canyons gorges regional patterns",
+        "valleys, canyons gorges specialized terminology"
+      ]
+    },
+    {
+      "id": 25,
+      "name": "Plains, Plateaus and Basins",
+      "description": "Vocabulary-rich world geography domain covering plains, plateaus and basins and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "HIGH",
+      "priority": 25,
+      "generationFocus": [
+        "major plains, plateaus basins",
+        "plains, plateaus basins classifications",
+        "plains, plateaus basins geographic features",
+        "plains, plateaus basins regional patterns",
+        "plains, plateaus basins specialized terminology"
+      ]
+    },
+    {
+      "id": 26,
+      "name": "Coasts and Shorelines",
+      "description": "Vocabulary-rich world geography domain covering coasts and shorelines and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "HIGH",
+      "priority": 26,
+      "generationFocus": [
+        "major coasts shorelines",
+        "coasts shorelines classifications",
+        "coasts shorelines geographic features",
+        "coasts shorelines regional patterns",
+        "coasts shorelines specialized terminology"
+      ]
+    },
+    {
+      "id": 27,
+      "name": "Glaciers and Ice Landscapes",
+      "description": "Vocabulary-rich world geography domain covering glaciers and ice landscapes and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "HIGH",
+      "priority": 27,
+      "generationFocus": [
+        "major glaciers ice landscapes",
+        "glaciers ice landscapes classifications",
+        "glaciers ice landscapes geographic features",
+        "glaciers ice landscapes regional patterns",
+        "glaciers ice landscapes specialized terminology"
+      ]
+    },
+    {
+      "id": 28,
+      "name": "Forests and Woodland Regions",
+      "description": "Vocabulary-rich world geography domain covering forests and woodland regions and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "HIGH",
+      "priority": 28,
+      "generationFocus": [
+        "major forests woodland regions",
+        "forests woodland regions classifications",
+        "forests woodland regions geographic features",
+        "forests woodland regions regional patterns",
+        "forests woodland regions specialized terminology"
+      ]
+    },
+    {
+      "id": 29,
+      "name": "Grasslands and Savannas",
+      "description": "Vocabulary-rich world geography domain covering grasslands and savannas and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "HIGH",
+      "priority": 29,
+      "generationFocus": [
+        "major grasslands savannas",
+        "grasslands savannas classifications",
+        "grasslands savannas geographic features",
+        "grasslands savannas regional patterns",
+        "grasslands savannas specialized terminology"
+      ]
+    },
+    {
+      "id": 30,
+      "name": "Climate Zones and Regions",
+      "description": "Vocabulary-rich world geography domain covering climate zones and regions and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "VERY_HIGH",
+      "priority": 30,
+      "generationFocus": [
+        "major climate zones regions",
+        "climate zones regions classifications",
+        "climate zones regions geographic features",
+        "climate zones regions regional patterns",
+        "climate zones regions specialized terminology"
+      ]
+    },
+    {
+      "id": 31,
+      "name": "Biomes and Ecosystems",
+      "description": "Vocabulary-rich world geography domain covering biomes and ecosystems and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "VERY_HIGH",
+      "priority": 31,
+      "generationFocus": [
+        "major biomes ecosystems",
+        "biomes ecosystems classifications",
+        "biomes ecosystems geographic features",
+        "biomes ecosystems regional patterns",
+        "biomes ecosystems specialized terminology"
+      ]
+    },
+    {
+      "id": 32,
+      "name": "Weather and Atmospheric Geography",
+      "description": "Vocabulary-rich world geography domain covering weather and atmospheric geography and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "HIGH",
+      "priority": 32,
+      "generationFocus": [
+        "major weather atmospheric geography",
+        "weather atmospheric geography classifications",
+        "weather atmospheric geography geographic features",
+        "weather atmospheric geography regional patterns",
+        "weather atmospheric geography specialized terminology"
+      ]
+    },
+    {
+      "id": 33,
+      "name": "Natural Hazards Geography",
+      "description": "Vocabulary-rich world geography domain covering natural hazards geography and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "HIGH",
+      "priority": 33,
+      "generationFocus": [
+        "major natural hazards geography",
+        "natural hazards geography classifications",
+        "natural hazards geography geographic features",
+        "natural hazards geography regional patterns",
+        "natural hazards geography specialized terminology"
+      ]
+    },
+    {
+      "id": 34,
+      "name": "Tectonic Geography",
+      "description": "Vocabulary-rich world geography domain covering tectonic geography and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "HIGH",
+      "priority": 34,
+      "generationFocus": [
+        "major tectonic geography",
+        "tectonic geography classifications",
+        "tectonic geography geographic features",
+        "tectonic geography regional patterns",
+        "tectonic geography specialized terminology"
+      ]
+    },
+    {
+      "id": 35,
+      "name": "Political Geography",
+      "description": "Vocabulary-rich world geography domain covering political geography and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "VERY_HIGH",
+      "priority": 35,
+      "generationFocus": [
+        "major political geography",
+        "political geography classifications",
+        "political geography geographic features",
+        "political geography regional patterns",
+        "political geography specialized terminology"
+      ]
+    },
+    {
+      "id": 36,
+      "name": "Borders and Boundary Geography",
+      "description": "Vocabulary-rich world geography domain covering borders and boundary geography and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "HIGH",
+      "priority": 36,
+      "generationFocus": [
+        "major borders boundary geography",
+        "borders boundary geography classifications",
+        "borders boundary geography geographic features",
+        "borders boundary geography regional patterns",
+        "borders boundary geography specialized terminology"
+      ]
+    },
+    {
+      "id": 37,
+      "name": "Territories and Dependencies",
+      "description": "Vocabulary-rich world geography domain covering territories and dependencies and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "HIGH",
+      "priority": 37,
+      "generationFocus": [
+        "major territories dependencies",
+        "territories dependencies classifications",
+        "territories dependencies geographic features",
+        "territories dependencies regional patterns",
+        "territories dependencies specialized terminology"
+      ]
+    },
+    {
+      "id": 38,
+      "name": "Cultural Geography",
+      "description": "Vocabulary-rich world geography domain covering cultural geography and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "VERY_HIGH",
+      "priority": 38,
+      "generationFocus": [
+        "major cultural geography",
+        "cultural geography classifications",
+        "cultural geography geographic features",
+        "cultural geography regional patterns",
+        "cultural geography specialized terminology"
+      ]
+    },
+    {
+      "id": 39,
+      "name": "Peoples and Ethnolinguistic Regions",
+      "description": "Vocabulary-rich world geography domain covering peoples and ethnolinguistic regions and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "VERY_HIGH",
+      "priority": 39,
+      "generationFocus": [
+        "major peoples ethnolinguistic regions",
+        "peoples ethnolinguistic regions classifications",
+        "peoples ethnolinguistic regions geographic features",
+        "peoples ethnolinguistic regions regional patterns",
+        "peoples ethnolinguistic regions specialized terminology"
+      ]
+    },
+    {
+      "id": 40,
+      "name": "Languages of the World",
+      "description": "Vocabulary-rich world geography domain covering languages of the world and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "VERY_HIGH",
+      "priority": 40,
+      "generationFocus": [
+        "major languages world",
+        "languages world classifications",
+        "languages world geographic features",
+        "languages world regional patterns",
+        "languages world specialized terminology"
+      ]
+    },
+    {
+      "id": 41,
+      "name": "Population Geography",
+      "description": "Vocabulary-rich world geography domain covering population geography and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "VERY_HIGH",
+      "priority": 41,
+      "generationFocus": [
+        "major population geography",
+        "population geography classifications",
+        "population geography geographic features",
+        "population geography regional patterns",
+        "population geography specialized terminology"
+      ]
+    },
+    {
+      "id": 42,
+      "name": "Urban Geography",
+      "description": "Vocabulary-rich world geography domain covering urban geography and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "VERY_HIGH",
+      "priority": 42,
+      "generationFocus": [
+        "major urban geography",
+        "urban geography classifications",
+        "urban geography geographic features",
+        "urban geography regional patterns",
+        "urban geography specialized terminology"
+      ]
+    },
+    {
+      "id": 43,
+      "name": "Rural and Settlement Geography",
+      "description": "Vocabulary-rich world geography domain covering rural and settlement geography and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "HIGH",
+      "priority": 43,
+      "generationFocus": [
+        "major rural settlement geography",
+        "rural settlement geography classifications",
+        "rural settlement geography geographic features",
+        "rural settlement geography regional patterns",
+        "rural settlement geography specialized terminology"
+      ]
+    },
+    {
+      "id": 44,
+      "name": "Agricultural Geography",
+      "description": "Vocabulary-rich world geography domain covering agricultural geography and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "VERY_HIGH",
+      "priority": 44,
+      "generationFocus": [
+        "major agricultural geography",
+        "agricultural geography classifications",
+        "agricultural geography geographic features",
+        "agricultural geography regional patterns",
+        "agricultural geography specialized terminology"
+      ]
+    },
+    {
+      "id": 45,
+      "name": "Economic Geography",
+      "description": "Vocabulary-rich world geography domain covering economic geography and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "VERY_HIGH",
+      "priority": 45,
+      "generationFocus": [
+        "major economic geography",
+        "economic geography classifications",
+        "economic geography geographic features",
+        "economic geography regional patterns",
+        "economic geography specialized terminology"
+      ]
+    },
+    {
+      "id": 46,
+      "name": "Natural Resources Geography",
+      "description": "Vocabulary-rich world geography domain covering natural resources geography and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "VERY_HIGH",
+      "priority": 46,
+      "generationFocus": [
+        "major natural resources geography",
+        "natural resources geography classifications",
+        "natural resources geography geographic features",
+        "natural resources geography regional patterns",
+        "natural resources geography specialized terminology"
+      ]
+    },
+    {
+      "id": 47,
+      "name": "Transportation Geography",
+      "description": "Vocabulary-rich world geography domain covering transportation geography and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "HIGH",
+      "priority": 47,
+      "generationFocus": [
+        "major transportation geography",
+        "transportation geography classifications",
+        "transportation geography geographic features",
+        "transportation geography regional patterns",
+        "transportation geography specialized terminology"
+      ]
+    },
+    {
+      "id": 48,
+      "name": "Environmental Geography",
+      "description": "Vocabulary-rich world geography domain covering environmental geography and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "VERY_HIGH",
+      "priority": 48,
+      "generationFocus": [
+        "major environmental geography",
+        "environmental geography classifications",
+        "environmental geography geographic features",
+        "environmental geography regional patterns",
+        "environmental geography specialized terminology"
+      ]
+    },
+    {
+      "id": 49,
+      "name": "World Heritage and Protected Places",
+      "description": "Vocabulary-rich world geography domain covering world heritage and protected places and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "VERY_HIGH",
+      "priority": 49,
+      "generationFocus": [
+        "major world heritage protected places",
+        "world heritage protected places classifications",
+        "world heritage protected places geographic features",
+        "world heritage protected places regional patterns",
+        "world heritage protected places specialized terminology"
+      ]
+    },
+    {
+      "id": 50,
+      "name": "Maps and Geographic Terminology",
+      "description": "Vocabulary-rich world geography domain covering maps and geographic terminology and its major geographic concepts, features, classifications, places, and terminology.",
+      "richness": "VERY_HIGH",
+      "priority": 50,
+      "generationFocus": [
+        "major maps geographic terminology",
+        "maps geographic terminology classifications",
+        "maps geographic terminology geographic features",
+        "maps geographic terminology regional patterns",
+        "maps geographic terminology specialized terminology"
+      ]
+    }
+  ]
+}

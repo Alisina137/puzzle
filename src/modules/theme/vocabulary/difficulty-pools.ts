@@ -20,16 +20,13 @@ export function getEligibleDifficultyPools(
 ): VocabularyDifficulty[] {
   switch (bookDifficulty?.toLowerCase()) {
     case "easy":
-      return ["simple"];
+      return ["simple", "intermediate"];
 
     case "medium":
       return ["simple", "intermediate"];
 
     case "hard":
-      return ["hard"];
-
-    case "expert":
-      return ["hard"];
+      return ["intermediate", "hard"];
 
     default:
       // Fallback: treat unknown difficulty as medium

@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 interface DifficultyBreakdownProps {
   score: number;
-  label: "Easy" | "Medium" | "Hard" | "Expert";
+  label: "Easy" | "Medium" | "Hard";
   breakdown: {
     gridSizeScore: number;
     wordCountScore: number;
@@ -45,21 +45,54 @@ export function DifficultyBreakdown({
         return "text-yellow-700 bg-yellow-100";
       case "Hard":
         return "text-orange-700 bg-orange-100";
-      case "Expert":
-        return "text-red-700 bg-red-100";
       default:
         return "text-gray-700 bg-gray-100";
     }
   };
 
   const items: BreakdownItem[] = [
-    { name: "Grid Size", score: breakdown.gridSizeScore, maxScore: 100, color: "bg-blue-500" },
-    { name: "Word Count", score: breakdown.wordCountScore, maxScore: 100, color: "bg-indigo-500" },
-    { name: "Word Length", score: breakdown.wordLengthScore, maxScore: 100, color: "bg-purple-500" },
-    { name: "Directions", score: breakdown.directionsScore, maxScore: 100, color: "bg-pink-500" },
-    { name: "Reverse Words", score: breakdown.reverseScore, maxScore: 100, color: "bg-rose-500" },
-    { name: "Word Overlap", score: breakdown.overlapScore, maxScore: 100, color: "bg-amber-500" },
-    { name: "Vocabulary Level", score: breakdown.vocabularyScore, maxScore: 100, color: "bg-cyan-500" },
+    {
+      name: "Grid Size",
+      score: breakdown.gridSizeScore,
+      maxScore: 100,
+      color: "bg-blue-500",
+    },
+    {
+      name: "Word Count",
+      score: breakdown.wordCountScore,
+      maxScore: 100,
+      color: "bg-indigo-500",
+    },
+    {
+      name: "Word Length",
+      score: breakdown.wordLengthScore,
+      maxScore: 100,
+      color: "bg-purple-500",
+    },
+    {
+      name: "Directions",
+      score: breakdown.directionsScore,
+      maxScore: 100,
+      color: "bg-pink-500",
+    },
+    {
+      name: "Reverse Words",
+      score: breakdown.reverseScore,
+      maxScore: 100,
+      color: "bg-rose-500",
+    },
+    {
+      name: "Word Overlap",
+      score: breakdown.overlapScore,
+      maxScore: 100,
+      color: "bg-amber-500",
+    },
+    {
+      name: "Vocabulary Level",
+      score: breakdown.vocabularyScore,
+      maxScore: 100,
+      color: "bg-cyan-500",
+    },
   ];
 
   // Sort items by score (highest first)
@@ -69,11 +102,13 @@ export function DifficultyBreakdown({
     <div className={cn("space-y-4", className)}>
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-sm font-medium text-gray-700">Difficulty Score</span>
+          <span className="text-sm font-medium text-gray-700">
+            Difficulty Score
+          </span>
           <span
             className={cn(
               "px-2 py-0.5 text-xs font-semibold rounded-full",
-              getLabelColor(label)
+              getLabelColor(label),
             )}
           >
             {label}
@@ -87,7 +122,10 @@ export function DifficultyBreakdown({
 
       <div className="w-full h-3 bg-gray-200 rounded-full overflow-hidden">
         <div
-          className={cn("h-full rounded-full transition-all duration-500", getColor(score))}
+          className={cn(
+            "h-full rounded-full transition-all duration-500",
+            getColor(score),
+          )}
           style={{ width: `${Math.min(score, 100)}%` }}
         />
       </div>
@@ -101,11 +139,16 @@ export function DifficultyBreakdown({
             <div key={item.name} className="space-y-0.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="text-gray-600">{item.name}</span>
-                <span className="font-medium text-gray-900">{item.score}/100</span>
+                <span className="font-medium text-gray-900">
+                  {item.score}/100
+                </span>
               </div>
               <div className="w-full h-1.5 bg-gray-200 rounded-full overflow-hidden">
                 <div
-                  className={cn("h-full rounded-full transition-all duration-500", item.color)}
+                  className={cn(
+                    "h-full rounded-full transition-all duration-500",
+                    item.color,
+                  )}
                   style={{ width: `${Math.min(item.score, 100)}%` }}
                 />
               </div>
@@ -115,8 +158,9 @@ export function DifficultyBreakdown({
       </div>
 
       <div className="mt-2 text-xs text-gray-400">
-        <span className="font-medium">Note:</span> Higher scores indicate more difficult puzzles.
-        Factors are scored relative to the maximum possible difficulty.
+        <span className="font-medium">Note:</span> Higher scores indicate more
+        difficult puzzles. Factors are scored relative to the maximum possible
+        difficulty.
       </div>
     </div>
   );
