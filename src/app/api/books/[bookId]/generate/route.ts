@@ -3,7 +3,8 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { apiResponse } from "@/lib/api-response";
-export async function POST(_req:NextRequest,{params}:{params:{bookId:string}}){
+export async function POST(_req:NextRequest,{ params: routeParams }:{params:Promise<{bookId:string}>}){
+  const params = await routeParams;
   const session=await getServerSession(authOptions);
   if(!session?.user?.id)return apiResponse.unauthorized("Please sign in");
   try{

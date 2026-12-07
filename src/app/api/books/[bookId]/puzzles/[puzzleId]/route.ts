@@ -5,8 +5,9 @@ import { BookPuzzleService } from "@/modules/book";
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { bookId: string; puzzleId: string } }
+  { params: routeParams }: { params: Promise<{ bookId: string; puzzleId: string }> }
 ) {
+  const params = await routeParams;
   try {
     const session = await getServerSession(authOptions);
     

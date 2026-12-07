@@ -6,8 +6,9 @@ import { RecommendationService } from "@/modules/quality";
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { bookId: string } }
+  { params: routeParams }: { params: Promise<{ bookId: string }> }
 ) {
+  const params = await routeParams;
   try {
     const session = await getServerSession(authOptions);
     

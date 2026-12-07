@@ -3,8 +3,9 @@ import { ConfigTemplateService } from "@/modules/config";
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { audience: string; difficulty: string } }
+  { params: routeParams }: { params: Promise<{ audience: string; difficulty: string }> }
 ) {
+  const params = await routeParams;
   try {
     const { audience, difficulty } = params;
     

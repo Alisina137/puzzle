@@ -11,8 +11,9 @@ const reorderSchema = z.object({
 
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { bookId: string } }
+  { params: routeParams }: { params: Promise<{ bookId: string }> }
 ) {
+  const params = await routeParams;
   try {
     const session = await getServerSession(authOptions);
     
@@ -31,7 +32,7 @@ export async function PUT(
         {
           success: false,
           error: "Validation failed",
-          details: validationResult.error.errors,
+          details: validationResult.error.issues,
         },
         { status: 400 }
       );
