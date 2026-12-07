@@ -117,55 +117,7 @@ async function createPuzzle(
     return apiResponse.notFound("Book not found");
   }
 
-  // TODO: Replace this placeholder with the real puzzle generator.
-  const puzzle = await prisma.puzzle.create({
-    data: {
-      type: "wordsearch",
-      data: {
-        grid: Array(10)
-          .fill(null)
-          .map(() => Array(10).fill("A")),
-        words: ["TEST", "BOOK", "PUZZLE"],
-        size: 10,
-      },
-      difficulty: "medium",
-      qualityScore: 95,
-    },
-  });
-
-  const puzzleVersion = await prisma.puzzleVersion.create({
-    data: {
-      puzzleId: puzzle.id,
-      versionNumber: 1,
-      data: puzzle.data === null ? Prisma.JsonNull : puzzle.data,
-      isActive: true,
-    },
-  });
-
-  const existingCount = await prisma.bookPuzzle.count({
-    where: {
-      bookId,
-    },
-  });
-
-  const bookPuzzle = await prisma.bookPuzzle.create({
-    data: {
-      bookId,
-      puzzleId: puzzle.id,
-      puzzleVersionId: puzzleVersion.id,
-      position: existingCount,
-      displayNumber: existingCount + 1,
-    },
-  });
-
-  return apiResponse.created(
-    {
-      bookPuzzle,
-      puzzle,
-      puzzleVersion,
-    },
-    "Puzzle generated successfully",
-  );
+  return apiResponse.badRequest("Use book generation to create puzzles; placeholder creation is disabled.");
 }
 
 export const GET = withApiHandler(getPuzzles);

@@ -1,10 +1,13 @@
+import { z } from "zod";
+import { safeErrorCode } from "@/lib/read-retry";
 import { NextResponse } from 'next/server';
 import { createUser } from '@/lib/user';
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const { name, email, password } = body;
+    const input=z.object({name:z.string().trim().max(100).optional(),email:z.string().trim().email().max(254),password:z.string().min(6).refine(v=>Buffer.byteLength(v,'utf8')<=72)}).safeParse(await request.json().catch(()=>null));
+    if(!input.success)return NextResponse.json({message:'Invalid registration details'},{status:400});
+    const {name,email,password}=input.data;
 
     if (!email || !password) {
       return NextResponse.json(
@@ -28,8 +31,8 @@ export async function POST(request: Request) {
     );
   } catch (error: any) {
     return NextResponse.json(
-      { message: error.message || 'Registration failed' },
-      { status: 500 }
+      { message: safeErrorCode(error)==='P2002' || error?.message==='User already exists with this email' ? 'An account with this email already exists' : 'Registration unavailable; please retry' },
+      { status: safeErrorCode(error)==='P2002' || error?.message==='User already exists with this email' ? 409 : 503 }
     );
   }
 }

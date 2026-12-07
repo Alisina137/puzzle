@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { listOwnedBooks } from "./book-read.service";
 import { ConfigTemplateService } from "@/modules/config";
-import { generationQueue } from "@/lib/queue";
+
 import { Book, Prisma } from "@prisma/client";
 
 export interface CreateBookInput {
@@ -35,14 +35,11 @@ export class BookService {
    */
   static async createBook(userId: string, data: CreateBookInput): Promise<Book> {
     try {
-      console.log("[BookService] Creating book for userId:", userId);
-      console.log("[BookService] Data:", JSON.stringify(data, null, 2));
 
       // Validate that the user exists
       const user = await prisma.user.findUnique({
         where: { id: userId },
       });
-      console.log("[BookService] Found user:", user?.id, user?.email);
 
       if (!user) {
         throw new Error(`User with ID ${userId} not found`);
@@ -86,22 +83,8 @@ export class BookService {
 
       // Enqueue generation job
       try {
-        await generationQueue.add(
-          "puzzle-generation",
-          {
-            bookId: book.id,
-            userId: userId,
-          },
-          {
-            jobId: `generate-${book.id}`,
-            attempts: 3,
-            backoff: {
-              type: "exponential",
-              delay: 5000,
-            },
-          }
-        );
-        console.log("[BookService] Generation job enqueued for book:", book.id);
+        const { enqueueBookGeneration } = await import("@/modules/generation/enqueue");
+        await enqueueBookGeneration(book.id, userId);
       } catch (queueError) {
         console.error("[BookService] Failed to enqueue generation job:", queueError);
         // Don't throw - book is created, generation can be retried later

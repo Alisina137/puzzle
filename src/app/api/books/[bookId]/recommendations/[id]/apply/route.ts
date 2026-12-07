@@ -1,3 +1,4 @@
+import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -21,6 +22,8 @@ export async function POST(
         { status: 401 },
       );
     }
+    const owned = await prisma.book.findFirst({where:{id:params.bookId,userId:session.user.id},select:{id:true}});
+    if (!owned) return NextResponse.json({success:false,error:"Book not found"},{status:404});
 
     const body = await request.json();
     const validationResult = applyFixSchema.safeParse(body);

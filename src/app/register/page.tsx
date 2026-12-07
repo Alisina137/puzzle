@@ -60,12 +60,13 @@ export default function RegisterPage() {
         return;
       }
 
-      await signIn("credentials", {
+      const signInResult = await signIn("credentials", {
         email: data.email,
         password: data.password,
         redirect: false,
       });
 
+      if (!signInResult?.ok) { router.push("/login"); return; }
       router.push("/dashboard");
     } catch (error) {
       setError("Something went wrong. Please try again.");

@@ -12,7 +12,7 @@ import { toast } from 'sonner';
 
 const createBookSchema = z.object({
   title: z.string().min(3, 'Title must be at least 3 characters').max(255, 'Title must be less than 255 characters'),
-  puzzleCount: z.number().int().min(1, 'Must have at least 1 puzzle').max(500, 'Maximum 500 puzzles per book'),
+  puzzleCount: z.number().int().min(1, 'Must have at least 1 puzzle').max(100, 'Maximum 100 puzzles per book'),
   theme: z.string().min(1, 'Please select a theme'),
   targetAudience: z.string().min(1, 'Please select a target audience'),
   difficultyLevel: z.string().min(1, 'Please select a difficulty level'),
@@ -43,7 +43,7 @@ const difficultyLevels = [
   { value: 'Expert', label: '⚫ Expert' },
 ];
 
-const puzzleCountPresets = [10, 25, 50, 100, 200];
+const puzzleCountPresets = [10, 25, 50, 100];
 
 export default function CreateBookPage() {
   const router = useRouter();
@@ -102,7 +102,7 @@ export default function CreateBookPage() {
       toast.dismiss(toastId);
       toast.success('Book created successfully! 🎉 Generation started.');
       
-      router.push('/dashboard');
+      router.push('/books/' + encodeURIComponent(result.data.id));
     } catch (error) {
       toast.dismiss(toastId);
       setError('Something went wrong. Please try again.');
@@ -179,7 +179,7 @@ export default function CreateBookPage() {
                 placeholder="Enter custom number..."
                 disabled={isSubmitting}
                 min={1}
-                max={500}
+                max={100}
               />
               {errors.puzzleCount && (
                 <p className="text-red-500 text-sm mt-1">

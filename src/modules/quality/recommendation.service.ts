@@ -372,6 +372,8 @@ export class RecommendationService {
    */
   private static async regeneratePuzzle(bookId: string, puzzleId: string): Promise<void> {
     try {
+      const ownedLink=await prisma.bookPuzzle.findFirst({where:{bookId,puzzleId},select:{id:true}});
+      if(!ownedLink)throw new Error("Puzzle not found in this book");
       // Mark the puzzle for regeneration
       await prisma.regenerationRequest.create({
         data: {

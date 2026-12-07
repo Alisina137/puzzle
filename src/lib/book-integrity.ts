@@ -1,0 +1,30 @@
+export function validateWordSearch(content: unknown, solution: unknown): string[] {
+  const p = (content ?? {}) as Record<string,unknown>;
+  const s = (solution ?? {}) as Record<string,unknown>;
+  const grid = p.grid, words = p.words, answers = s.words;
+  const errors: string[] = [];
+  if (!Array.isArray(grid) || !grid.length || grid.length > 25 || !Array.isArray(grid[0]) || !grid[0].length || grid[0].length > 25 ||
+      !grid.every(row => Array.isArray(row) && row.length === grid[0].length && row.every(cell => typeof cell === "string" && /^[A-Z]$/.test(cell)))) return ["Invalid letter grid"];
+  if (!Array.isArray(words) || !words.length || words.length > 30 || !words.every(w => typeof w === "string" && /^[A-Z]{2,25}$/.test(w)) || new Set(words).size !== words.length) return ["Invalid or duplicate word list"];
+  if (JSON.stringify(s.grid) !== JSON.stringify(grid)) errors.push("Solution grid does not match puzzle");
+  if (!Array.isArray(answers) || answers.length !== words.length) return [...errors, "Missing or extra solution words"];
+  const seen = new Set<string>();
+  for (const entry of answers) {
+    const a = (entry ?? {}) as Record<string,unknown>;
+    if (typeof a.word !== "string" || !words.includes(a.word) || seen.has(a.word)) { errors.push("Unexpected or duplicate solution word"); continue; }
+    seen.add(a.word);
+    const coords = [a.startRow,a.startCol,a.endRow,a.endCol];
+    if (!coords.every(Number.isInteger)) { errors.push("Invalid coordinates"); continue; }
+    const [r,c,er,ec] = coords as number[];
+    const steps = a.word.length-1, dr=(er-r)/steps, dc=(ec-c)/steps;
+    if (![dr,dc].every(x=>[-1,0,1].includes(x)) || (dr===0&&dc===0) || r<0 || c<0 || er<0 || ec<0 || r>=grid.length || er>=grid.length || c>=grid[0].length || ec>=grid[0].length) { errors.push("Invalid solution path"); continue; }
+    for(let i=0;i<a.word.length;i++) if(grid[r+i*dr]?.[c+i*dc]!==a.word[i]) {errors.push("Solution letters do not match "+a.word);break;}
+  }
+  return errors;
+}
+export function isCompleteBook(expected:number,actual:number,invalid:number):boolean {
+  return Number.isInteger(expected) && expected>0 && expected===actual && invalid===0;
+}
+export function exactPermutation(expected:string[],supplied:string[]):boolean {
+  return expected.length===supplied.length && new Set(expected).size===expected.length && new Set(supplied).size===supplied.length && supplied.every(id=>expected.includes(id));
+}

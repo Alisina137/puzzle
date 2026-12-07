@@ -12,16 +12,19 @@ const redisUrl = process.env.REDIS_URL || "";
 
 // Create the connection for BullMQ
 export const redisConnection = new Redis(redisUrl, {
+  lazyConnect: true,
   maxRetriesPerRequest: null,
   enableReadyCheck: false,
-  retryStrategy: (times: number) => {
-    if (times > 3) {
-      console.error("? Redis connection failed after 3 attempts");
-      return null;
-    }
-    return Math.min(times * 100, 3000);
-  },
+  retryStrategy: (times: number) => Math.min(times * 1000, 10000),
 });
+
+// Queue producers fail within a bounded time; workers continue reconnecting.
+export const producerConnection = new Redis(redisUrl, {
+  maxRetriesPerRequest: 1, enableReadyCheck: false, connectTimeout: 10000, commandTimeout: 10000,
+  lazyConnect: true, retryStrategy: times => Math.min(times*1000,10000),
+});
+producerConnection.on("error", e => console.warn("[Redis] Producer:", e.name));
+redisConnection.on("error", e => console.warn("[Redis] Worker:", e.name));
 
 // Helper function to test connection
 export async function testRedisConnection(): Promise<boolean> {

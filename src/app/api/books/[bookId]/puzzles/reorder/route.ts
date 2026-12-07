@@ -5,8 +5,9 @@ import { BookReorderService } from "@/modules/book";
 import { z } from "zod";
 
 const reorderSchema = z.object({
-  puzzleOrder: z.array(z.string().min(1)),
-});
+  puzzleOrder: z.array(z.string().min(1)).min(1).max(500).optional(),
+  order: z.array(z.string().min(1)).min(1).max(500).optional(),
+}).refine(data => Boolean(data.puzzleOrder) !== Boolean(data.order), 'Provide exactly one puzzle order');
 
 export async function PUT(
   request: NextRequest,
@@ -38,7 +39,7 @@ export async function PUT(
 
     const result = await BookReorderService.reorderPuzzles(
       params.bookId,
-      validationResult.data.puzzleOrder,
+      (validationResult.data.puzzleOrder ?? validationResult.data.order)!,
       session.user.id
     );
 
@@ -68,3 +69,5 @@ export async function PUT(
     );
   }
 }
+
+export const PATCH = PUT;

@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { Queue, Worker, Job } from "bullmq";
-import { redisConnection, isRedisConfigured } from "@/lib/redis";
+import { producerConnection, isRedisConfigured } from "@/lib/redis";
 
 // Define queue names
 export const QUEUE_NAMES = {
@@ -18,7 +18,7 @@ if (!isRedisConfigured()) {
 
 // Create generation queue
 export const generationQueue = new Queue(QUEUE_NAMES.GENERATION, {
-  connection: redisConnection,
+  connection: producerConnection,
   defaultJobOptions: {
     attempts: 3,
     backoff: {
@@ -38,7 +38,7 @@ export const generationQueue = new Queue(QUEUE_NAMES.GENERATION, {
 
 // Create export queue (for future use)
 export const exportQueue = new Queue(QUEUE_NAMES.EXPORT, {
-  connection: redisConnection,
+  connection: producerConnection,
   defaultJobOptions: {
     attempts: 3,
     backoff: {

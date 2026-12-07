@@ -1,3 +1,5 @@
+import {withOwnedBookLock} from "./book-lock";
+import {exactPermutation} from "@/lib/book-integrity";
 import { prisma } from "@/lib/prisma";
 
 export interface ReorderResult {
@@ -20,78 +22,17 @@ export class BookReorderService {
     userId: string
   ): Promise<ReorderResult> {
     try {
-      // Verify book ownership
-      const book = await prisma.book.findUnique({
-        where: { id: bookId },
+      await withOwnedBookLock(bookId,userId,async tx=>{
+        const book=await tx.book.findUniqueOrThrow({where:{id:bookId}});
+        if(["pending","generating"].includes(book.status))throw new Error("Wait for generation before reordering");
+        const links=await tx.bookPuzzle.findMany({where:{bookId},orderBy:{position:"asc"}});
+        const ids=links.map(link=>link.id), puzzleIds=links.map(link=>link.puzzleId);
+        const order=exactPermutation(ids,puzzleOrder)?puzzleOrder:exactPermutation(puzzleIds,puzzleOrder)?puzzleOrder.map(id=>links.find(link=>link.puzzleId===id)!.id):null;
+        if(!order)throw new Error("Reorder must contain every puzzle exactly once");
+        const offset=Math.max(0,...links.flatMap(link=>[link.position,link.displayNumber]))+links.length+1;
+        for(let i=0;i<order.length;i++)await tx.bookPuzzle.update({where:{id:order[i]},data:{position:offset+i,displayNumber:offset+i+1}});
+        for(let i=0;i<order.length;i++)await tx.bookPuzzle.update({where:{id:order[i]},data:{position:i,displayNumber:i+1}});
       });
-
-      if (!book) {
-        return {
-          success: false,
-          message: "Book not found",
-          bookId,
-          reorderedPuzzles: 0,
-        };
-      }
-
-      if (book.userId !== userId) {
-        return {
-          success: false,
-          message: "Unauthorized",
-          bookId,
-          reorderedPuzzles: 0,
-        };
-      }
-
-      // Get all book puzzles with their IDs
-      const bookPuzzles = await prisma.bookPuzzle.findMany({
-        where: { bookId },
-        orderBy: { position: "asc" },
-        select: {
-          id: true,
-          puzzleId: true,
-        },
-      });
-
-      // Validate that all puzzle IDs exist in the book
-      const existingPuzzleIds = bookPuzzles.map((bp) => bp.puzzleId);
-      const invalidIds = puzzleOrder.filter(
-        (id) => !existingPuzzleIds.includes(id)
-      );
-
-      if (invalidIds.length > 0) {
-        return {
-          success: false,
-          message: `Invalid puzzle IDs: ${invalidIds.join(", ")}`,
-          bookId,
-          reorderedPuzzles: 0,
-        };
-      }
-
-      // Create a map of puzzleId -> bookPuzzle id
-      const puzzleIdToBookPuzzleId: Record<string, string> = {};
-      for (const bp of bookPuzzles) {
-        puzzleIdToBookPuzzleId[bp.puzzleId] = bp.id;
-      }
-
-      // Update positions using the bookPuzzle id
-      for (let i = 0; i < puzzleOrder.length; i++) {
-        const puzzleId = puzzleOrder[i];
-        const bookPuzzleId = puzzleIdToBookPuzzleId[puzzleId];
-        
-        if (bookPuzzleId) {
-          await prisma.bookPuzzle.update({
-            where: {
-              id: bookPuzzleId,
-            },
-            data: {
-              position: i,
-              displayNumber: i + 1,
-            },
-          });
-        }
-      }
-
       return {
         success: true,
         message: "Puzzles reordered successfully",
@@ -186,7 +127,8 @@ export class BookReorderService {
       puzzleIds.splice(newPosition, 0, puzzleId);
 
       // Update positions
-      await this.reorderPuzzles(bookId, puzzleIds, userId);
+      const result = await this.reorderPuzzles(bookId, puzzleIds, userId);
+      if (!result.success) return result;
 
       return {
         success: true,

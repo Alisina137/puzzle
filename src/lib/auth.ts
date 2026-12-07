@@ -1,11 +1,10 @@
 import type { NextAuthOptions } from "next-auth";
-import { PrismaAdapter } from "@auth/prisma-adapter";
+import { retryDatabaseRead } from "@/lib/read-retry";
 import { prisma } from "@/lib/prisma";
 import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 
 export const authOptions: NextAuthOptions = {
-  adapter: PrismaAdapter(prisma),
 
   session: {
     strategy: "jwt",
@@ -36,11 +35,11 @@ export const authOptions: NextAuthOptions = {
           return null;
         }
 
-        const user = await prisma.user.findUnique({
+        const user = await retryDatabaseRead(() => prisma.user.findUnique({
           where: {
-            email: credentials.email,
+            email: credentials.email.trim(),
           },
-        });
+        }));
 
         if (!user || !user.password) {
           return null;
@@ -75,7 +74,7 @@ export const authOptions: NextAuthOptions = {
 
     async session({ session, token }) {
       if (session.user) {
-        session.user.id = token.id as string;
+        session.user.id = typeof token.id === 'string' ? token.id : '';
       }
 
       return session;

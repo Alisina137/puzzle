@@ -126,6 +126,15 @@ export default function BookPage() {
     fetchBook();
   }, [bookId, refreshKey]);
 
+  const retryGeneration = async () => {
+    const id = toast.loading("Queueing generation…");
+    try {
+      const response=await fetch("/api/books/"+encodeURIComponent(bookId)+"/generate",{method:"POST"});
+      const data=await response.json();
+      if(!response.ok||!data.success)throw new Error(data.error?.message||data.error||"Unable to queue generation");
+      toast.success("Generation queued",{id});setRefreshKey(n=>n+1);
+    }catch(error){toast.error(error instanceof Error?error.message:"Generation unavailable",{id});}
+  };
   const handleExport = async () => {
     if (!book || isExporting) {
       return;
@@ -172,7 +181,7 @@ export default function BookPage() {
       link.click();
       link.remove();
 
-      window.URL.revokeObjectURL(url);
+      setTimeout(() => window.URL.revokeObjectURL(url), 30000);
 
       toast.dismiss(toastId);
       toast.success("PDF exported successfully! 📄");
@@ -450,6 +459,7 @@ export default function BookPage() {
           </div>
         </div>
 
+        {(book.status === "pending" || book.status === "failed") && <button type="button" onClick={retryGeneration} className="rounded-lg border border-blue-300 bg-white px-4 py-2 text-blue-700">Retry generation</button>}
         {(book.status === "pending" ||
           book.status === "generating" ||
           book.status === "failed") && (
