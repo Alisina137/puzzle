@@ -1,7 +1,7 @@
 name: Stabilization verification
 on:
   push:
-    branches: [stabilization-s02-s06]
+    branches: [stabilization-s02-s06, stabilization-s07-s10]
   pull_request:
     branches: [main]
 permissions:
@@ -40,9 +40,11 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - run: npm audit --audit-level=high
       - run: npm run db:generate
       - run: npm run test:stabilization
       - run: npx vitest run
+      - run: npx next typegen
       - run: npm run type-check
       - name: Initialize isolated database only
         run: |

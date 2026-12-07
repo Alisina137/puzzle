@@ -16,3 +16,7 @@ export async function retryDatabaseRead<T>(read: () => Promise<T>, pause: () => 
     return await read();
   }
 }
+
+export async function recoverLibraryRead<T>(read:()=>Promise<T>,pause:()=>Promise<void>=()=>new Promise(resolve=>setTimeout(resolve,1200))):Promise<T>{
+  try{return await retryDatabaseRead(read);}catch(error){if(!RETRYABLE_READ_CODES.has(safeErrorCode(error)))throw error;await pause();return read();}
+}

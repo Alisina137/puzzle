@@ -9,7 +9,7 @@ import {
   Loader2,
   Trash2,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { BookCardSkeleton } from '@/components/ui/Skeleton';
 import { Pagination } from '@/components/ui/Pagination';
 import { toast } from "sonner";
@@ -34,12 +34,16 @@ export default function BooksPage() {
   const [totalBooks, setTotalBooks] = useState(0);
   const [deletingBookId, setDeletingBookId] = useState<string | null>(null);
 
+  const request = useRef<AbortController|null>(null);
   const fetchBooks = async () => {
+    request.current?.abort();
+    const controller=new AbortController();request.current=controller;
+    const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(65000)]);
     try {
       setLoading(true);
       setError(null);
 
-      const response = await fetch('/api/books', { cache: 'no-store' });
+      const response = await fetch('/api/books', { cache: 'no-store',signal });
 
       if (response.status === 401) {
         window.location.href = '/login';
@@ -55,19 +59,23 @@ export default function BooksPage() {
       const booksData = Array.isArray(result.data) ? result.data : result.data?.books;
       if (!Array.isArray(booksData)) throw new Error('Unexpected books response. Please retry.');
 
+      if(controller.signal.aborted)return;
       setBooks(booksData);
       setTotalBooks(booksData.length);
       setCurrentPage(page => Math.min(page, Math.max(1, Math.ceil(booksData.length / PAGE_SIZE))));
     } catch (error) {
+      if(controller.signal.aborted)return;
       console.error('Error fetching books:', error);
       setError(error instanceof Error && error.message !== 'Failed to fetch' ? error.message : 'Unable to reach the application. Check the terminal and retry.');
     } finally {
-      setLoading(false);
+      if(request.current===controller&&!controller.signal.aborted)setLoading(false);
     }
   };
 
   useEffect(() => {
     fetchBooks();
+    const reconnect=()=>{void fetchBooks();};window.addEventListener('online',reconnect);
+    return ()=>{request.current?.abort();window.removeEventListener('online',reconnect);};
   }, []);
 
   const handleDeleteBook = async (bookId: string, bookTitle: string) => {
@@ -124,7 +132,7 @@ export default function BooksPage() {
     return styles[status] || 'bg-gray-100 text-gray-600';
   };
 
-  if (loading) {
+  if (loading && books.length===0) {
     return (
       <DashboardLayout>
         <div className="space-y-6">
@@ -173,6 +181,7 @@ export default function BooksPage() {
     <DashboardLayout>
       <div className="space-y-6">
 
+        {loading&&<p role="status" className="text-sm text-gray-600">Refreshing saved books…</p>}
         {/* Header */}
         <div className="flex justify-between items-center">
           <div>

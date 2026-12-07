@@ -1,3 +1,7 @@
+import {databaseUrl} from "../src/lib/database-url.ts";
+import {safeErrorCode} from "../src/lib/read-retry.ts";
+import {lookup} from "node:dns/promises";
+import net from "node:net";
 import { PrismaClient } from "@prisma/client";
 import Redis from "ioredis";
 
@@ -11,7 +15,15 @@ for (const key of ["DATABASE_URL", "REDIS_URL", "UPSTASH_REDIS_REST_URL", "UPSTA
   console.log(key + ": " + (process.env[key]?.trim() ? "configured" : "MISSING"));
   if (!process.env[key]?.trim()) failed = true;
 }
-const prisma = new PrismaClient();
+try {
+  const url=new URL(process.env.DATABASE_URL||"");
+  console.log("Database connection mode:",url.hostname.includes("-pooler.")?"pooled":"direct");
+  console.log("Database TLS mode:",url.searchParams.get("sslmode")||"not specified");
+  await lookup(url.hostname);console.log("Database DNS: PASS");
+  await new Promise((resolve,reject)=>{const socket=net.createConnection({host:url.hostname,port:Number(url.port||5432)});socket.setTimeout(5000);socket.once("connect",()=>{socket.destroy();resolve();});socket.once("error",reject);socket.once("timeout",()=>{socket.destroy();reject(new Error("TCP timeout"));});});
+  console.log("Database TCP: PASS");
+}catch(error){console.log("Database DNS/TCP: FAIL ["+safeErrorCode(error)+"]");failed=true;}
+const prisma = new PrismaClient({datasourceUrl:databaseUrl(process.env.DATABASE_URL)});
 try {
   await prisma.$queryRaw`SELECT 1`;
   console.log("PostgreSQL: PASS");
@@ -23,7 +35,7 @@ try {
   console.log("Book library query: PASS" + (sample ? "" : " (empty database)"));
 } catch (error) {
   failed = true;
-  console.log("PostgreSQL/library query: FAIL [" + code(error) + "]");
+  console.log("PostgreSQL/library query: FAIL [" + safeErrorCode(error) + "]");
 } finally {
   await prisma.$disconnect();
 }
@@ -38,7 +50,7 @@ try {
   console.log("Redis TCP: PASS");
 } catch (error) {
   failed = true;
-  console.log("Redis TCP: FAIL [" + code(error) + "]");
+  console.log("Redis TCP: FAIL [" + safeErrorCode(error) + "]");
 } finally {
   redis?.disconnect();
 }

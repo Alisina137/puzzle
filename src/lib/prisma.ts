@@ -1,3 +1,5 @@
+import {databaseUrl} from "./database-url";
+import {safeErrorCode} from "./read-retry";
 import { PrismaClient } from "@prisma/client";
 
 const globalForPrisma = globalThis as unknown as {
@@ -7,6 +9,7 @@ const globalForPrisma = globalThis as unknown as {
 export const prisma =
   globalForPrisma.prisma ??
   new PrismaClient({
+    datasourceUrl: databaseUrl(process.env.DATABASE_URL),
     log:
       process.env.NODE_ENV === "development"
         ? ["error", "warn"]
@@ -25,7 +28,7 @@ export async function checkDatabaseConnection(): Promise<boolean> {
     await prisma.$queryRaw`SELECT 1`;
     return true;
   } catch (error) {
-    console.error("Database connection failed:", error);
+    console.error("Database connection failed:", safeErrorCode(error));
     return false;
   }
 }

@@ -42,8 +42,8 @@ export async function GET() {
     const code = safeErrorCode(error);
     console.error("[API] Book list request failed", { requestId, code });
     return NextResponse.json(
-      { success: false, error: "Unable to load your books. Your saved books have not been deleted. Please retry.", code, requestId },
-      { status: 503, headers },
+      { success: false, error: code === "P1001" ? "Cannot reach Neon PostgreSQL. Check your internet and direct database connection; your saved books have not been deleted." : "Unable to load your books. Please retry.", code, requestId },
+      { status: 503, headers: {...headers, "Retry-After":"5"} },
     );
   }
 }
@@ -83,7 +83,7 @@ export async function POST(request: NextRequest) {
       data: book,
     }, { status: 201 });
   } catch (error) {
-    console.error("[API] Error creating book:", error);
+    console.error("[API] Error creating book:", safeErrorCode(error));
     return NextResponse.json(
       {
         success: false,
