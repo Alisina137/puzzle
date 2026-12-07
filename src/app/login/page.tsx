@@ -41,8 +41,8 @@ export default function LoginPage() {
         redirect: false,
       });
 
-      if (result?.error) {
-        setError("Invalid email or password");
+      if (!result?.ok || result.error) {
+        setError(result?.error === "CredentialsSignin" ? "Invalid email or password" : "Sign-in temporarily unavailable. Please retry.");
         setIsLoading(false);
         return;
       }

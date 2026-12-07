@@ -39,7 +39,7 @@ export const authOptions: NextAuthOptions = {
           where: {
             email: credentials.email.trim(),
           },
-        }));
+        })).catch(() => { throw new Error('SIGN_IN_UNAVAILABLE'); });
 
         if (!user || !user.password) {
           return null;

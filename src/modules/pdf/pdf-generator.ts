@@ -176,8 +176,9 @@ export class PDFGenerator {
 
         doc.end();
       } catch (error) {
-        doc.destroy();
         reject(error);
+        // PDFKit's runtime stream supports destruction; its declaration uses ReadableStream.
+        (doc as unknown as import('node:stream').Readable).destroy();
       }
     });
   }
@@ -307,7 +308,6 @@ export class PDFGenerator {
       });
     }
 
-    doc.addPage();
   }
 
   /**
@@ -440,7 +440,6 @@ export class PDFGenerator {
       });
     }
 
-    doc.addPage();
   }
 
   /**
@@ -494,7 +493,6 @@ export class PDFGenerator {
       }
     }
 
-    doc.addPage();
   }
 
   /**
