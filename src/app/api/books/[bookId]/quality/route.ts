@@ -9,6 +9,7 @@ export async function GET(
   { params: routeParams }: { params: Promise<{ bookId: string }> }
 ) {
   const params = await routeParams;
+  const params = await routeParams;
   try {
     const session = await getServerSession(authOptions);
     
@@ -50,6 +51,7 @@ export async function POST(
   request: NextRequest,
   { params: routeParams }: { params: Promise<{ bookId: string }> }
 ) {
+  const params = await routeParams;
   const params = await routeParams;
   try {
     const session = await getServerSession(authOptions);

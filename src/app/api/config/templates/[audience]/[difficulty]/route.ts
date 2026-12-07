@@ -6,6 +6,7 @@ export async function GET(
   { params: routeParams }: { params: Promise<{ audience: string; difficulty: string }> }
 ) {
   const params = await routeParams;
+  const params = await routeParams;
   try {
     const { audience, difficulty } = params;
     

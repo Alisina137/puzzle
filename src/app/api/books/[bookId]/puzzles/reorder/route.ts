@@ -14,6 +14,7 @@ export async function PUT(
   { params: routeParams }: { params: Promise<{ bookId: string }> }
 ) {
   const params = await routeParams;
+  const params = await routeParams;
   try {
     const session = await getServerSession(authOptions);
     
