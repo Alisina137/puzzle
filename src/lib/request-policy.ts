@@ -11,5 +11,5 @@ export function sameOrigin(origin:string|null,site:string|null,configured:string
   }catch{return false;}
 }
 export function isSharedLibraryAdmin(email:string|null|undefined,configured:string|undefined):boolean{
-  return Boolean(email&&configured&&email.trim().toLowerCase()===configured.trim().toLowerCase());
+  return Boolean(email&&configured&&email===configured.trim());
 }

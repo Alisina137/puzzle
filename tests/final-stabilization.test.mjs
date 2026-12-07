@@ -1,0 +1,12 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {databaseUrl} from "../src/lib/database-url.ts";
+import {sameOrigin,isSharedLibraryAdmin} from "../src/lib/request-policy.ts";
+import {recoverLibraryRead} from "../src/lib/read-retry.ts";
+test("Neon URL preserves credentials and SSL while bounding connections",()=>{const input="postgresql://u:p%40ss@example.neon.tech/db?sslmode=require&connect_timeout=20";const output=new URL(databaseUrl(input));assert.equal(output.password,"p%40ss");assert.equal(output.searchParams.get("sslmode"),"require");assert.equal(output.searchParams.get("connect_timeout"),"20");assert.equal(output.searchParams.get("connection_limit"),"3");assert.equal(output.searchParams.get("pool_timeout"),"15");});
+test("non-Neon URL is not rewritten to Neon defaults",()=>assert.equal(databaseUrl("postgresql://u:p@127.0.0.1/db"),"postgresql://u:p@127.0.0.1/db"));
+test("cross-origin browser mutations rejected",()=>{assert.equal(sameOrigin("https://untrusted.test","cross-site","http://localhost:3000","http://localhost:3000"),false);assert.equal(sameOrigin("https://untrusted.test",null,"http://localhost:3000","http://localhost:3000"),false);});
+test("localhost aliases and normal same-origin requests accepted",()=>{assert.equal(sameOrigin("http://127.0.0.1:3000","same-origin","http://localhost:3000","http://127.0.0.1:3000"),true);assert.equal(sameOrigin("http://localhost:3001",null,"http://localhost:3000","http://localhost:3000"),false);assert.equal(sameOrigin(null,null,"http://localhost:3000","http://localhost:3000"),true);});
+test("shared library administration fails closed and rejects case variant",()=>{assert.equal(isSharedLibraryAdmin("user@example.test",undefined),false);assert.equal(isSharedLibraryAdmin("user@example.test","admin@example.test"),false);assert.equal(isSharedLibraryAdmin("ADMIN@example.test","admin@example.test"),false);assert.equal(isSharedLibraryAdmin("admin@example.test","admin@example.test"),true);});
+test("P1001 recovery bounded to three attempts",async()=>{let n=0;assert.equal(await recoverLibraryRead(async()=>{if(++n<3)throw {code:"P1001"};return 51},async()=>{}),51);assert.equal(n,3);n=0;await assert.rejects(recoverLibraryRead(async()=>{n++;throw {code:"P1001"}},async()=>{}));assert.equal(n,3);});
+test("permanent database failure not retried",async()=>{let n=0;await assert.rejects(recoverLibraryRead(async()=>{n++;throw {code:"P2022"}},async()=>{}));assert.equal(n,1);});

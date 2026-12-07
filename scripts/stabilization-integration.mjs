@@ -120,6 +120,8 @@ try{
   await waitForWeb();
   const a=new Browser(),b=new Browser(),anon=new Browser();
   assert.equal((await anon.json("/api/books")).status,401);
+  assert.equal((await anon.request("/api/auth/register",{method:"POST",headers:{origin:"https://untrusted.test","content-type":"application/json"},body:"{}"})).status,403);
+  assert.equal((await anon.json("/api/test","POST",{})).status,404);
   assert.equal((await anon.json("/api/auth/register","POST",{email:"invalid",password:"x"})).status,400);
   const password="Disposable-test-password-2026";
   const emailA="a-"+randomUUID()+"@example.test",emailB="b-"+randomUUID()+"@example.test";
@@ -129,6 +131,7 @@ try{
   }
   assert.equal((await a.json("/api/auth/register","POST",{email:emailA,password})).status,409);
   assert.equal((await expectOk(a,"/api/books")).data.length,0);
+  assert.equal((await a.json("/api/themes/categories","POST",{name:"Forbidden"})).status,403);
   const input={title:"Stabilization Test",theme:"animals",puzzleCount:3,targetAudience:"Children",difficultyLevel:"Medium",generationSettings:{gridSize:12,wordsPerPuzzle:8,minWordLength:3,maxWordLength:8,directions:4,allowReverse:true,overlap:"medium",vocabularyLevel:"common"}};
   assert.equal((await a.json("/api/books","POST",{...input,puzzleCount:101})).status,400);
   const created=await expectOk(a,"/api/books","POST",input);
