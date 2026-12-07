@@ -1,0 +1,10 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {safeErrorCode,retryDatabaseRead} from '../src/lib/read-retry.ts';
+const pause=async()=>{};
+test('successful read runs once',async()=>{let n=0; assert.deepEqual(await retryDatabaseRead(async()=>{n++;return [1]},pause),[1]);assert.equal(n,1)});
+test('temporary database error retries once',async()=>{let n=0;assert.equal(await retryDatabaseRead(async()=>{if(++n===1)throw {code:'P1001'};return 42},pause),42);assert.equal(n,2)});
+test('initialization error code retries once',async()=>{let n=0;await retryDatabaseRead(async()=>{if(++n===1)throw {errorCode:'P1017'}},pause);assert.equal(n,2)});
+test('persistent transient error is not swallowed',async()=>{let n=0;await assert.rejects(retryDatabaseRead(async()=>{n++;throw {code:'P2024'}},pause),e=>e.code==='P2024');assert.equal(n,2)});
+test('schema failure is not retried',async()=>{let n=0;await assert.rejects(retryDatabaseRead(async()=>{n++;throw {code:'P2022'}},pause),e=>e.code==='P2022');assert.equal(n,1)});
+test('safe diagnostic does not leak arbitrary text',()=>{assert.equal(safeErrorCode({code:'postgresql://secret'}),'UNKNOWN');assert.equal(safeErrorCode(null),'UNKNOWN');assert.equal(safeErrorCode({errorCode:'P1001'}),'P1001')});

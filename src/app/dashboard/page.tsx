@@ -21,15 +21,18 @@ export default function DashboardPage() {
     booksCreated: 0,
   });
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     async function fetchStats() {
       try {
-        const response = await fetch('/api/books');
+        const response = await fetch('/api/books', { cache: 'no-store' });
+        if (!response.ok) throw new Error('Books unavailable');
         if (response.ok) {
           const result = await response.json();
-          const books = result.data?.books || [];
-          const totalPuzzles = books.reduce((sum: number, book: any) => sum + book.puzzleCount, 0);
+          const books = Array.isArray(result.data) ? result.data : result.data?.books;
+          if (!result.success || !Array.isArray(books)) throw new Error('Invalid books response');
+          const totalPuzzles = books.reduce((sum: number, book: any) => sum + (Array.isArray(book.bookPuzzles) ? book.bookPuzzles.length : book.puzzleCount), 0);
           
           setStats({
             totalBooks: books.length,
@@ -39,6 +42,7 @@ export default function DashboardPage() {
         }
       } catch (error) {
         console.error('Failed to fetch stats:', error);
+        setFailed(true);
       } finally {
         setLoading(false);
       }
@@ -55,6 +59,7 @@ export default function DashboardPage() {
   return (
     <DashboardLayout>
       <div className="space-y-8">
+        {failed && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">Unable to load dashboard counts. <Link href="/books" className="underline">Open My Books</Link> to retry.</p>}
         <FadeIn>
           <div>
             <h1 className="text-2xl font-bold text-gray-800">
@@ -79,7 +84,7 @@ export default function DashboardPage() {
                       </div>
                       <div>
                         <p className="text-2xl font-bold text-gray-800">
-                          {loading ? '...' : stat.value}
+                          {loading ? '...' : failed ? '—' : stat.value}
                         </p>
                         <p className="text-sm text-gray-500">{stat.label}</p>
                       </div>

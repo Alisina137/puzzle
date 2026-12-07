@@ -39,25 +39,28 @@ export default function BooksPage() {
       setLoading(true);
       setError(null);
 
-      const response = await fetch('/api/books');
+      const response = await fetch('/api/books', { cache: 'no-store' });
 
       if (response.status === 401) {
         window.location.href = '/login';
         return;
       }
 
-      if (!response.ok) {
-        throw new Error('Failed to fetch books');
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.success) {
+        const reference = result?.requestId ? ' Reference: ' + result.requestId : '';
+        const code = result?.code ? ' [' + result.code + ']' : '';
+        throw new Error((result?.error || 'Unable to load books (HTTP ' + response.status + ').') + code + reference);
       }
-
-      const result = await response.json();
-      const booksData = result.data?.books || result.data || [];
+      const booksData = Array.isArray(result.data) ? result.data : result.data?.books;
+      if (!Array.isArray(booksData)) throw new Error('Unexpected books response. Please retry.');
 
       setBooks(booksData);
       setTotalBooks(booksData.length);
+      setCurrentPage(page => Math.min(page, Math.max(1, Math.ceil(booksData.length / PAGE_SIZE))));
     } catch (error) {
       console.error('Error fetching books:', error);
-      setError('Failed to load books');
+      setError(error instanceof Error && error.message !== 'Failed to fetch' ? error.message : 'Unable to reach the application. Check the terminal and retry.');
     } finally {
       setLoading(false);
     }
@@ -149,14 +152,14 @@ export default function BooksPage() {
     );
   }
 
-  if (error) {
+  if (error && books.length === 0) {
     return (
       <DashboardLayout>
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-12 text-center">
           <p className="text-red-500">{error}</p>
 
           <button
-            onClick={() => window.location.reload()}
+            onClick={fetchBooks}
             className="mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
           >
             Retry
@@ -191,6 +194,7 @@ export default function BooksPage() {
           </Link>
         </div>
 
+        {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error} Showing the last loaded list. <button type="button" onClick={fetchBooks} className="underline">Retry</button></div>}
         {/* Empty State */}
         {books.length === 0 ? (
           <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-12 text-center">

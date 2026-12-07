@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { listOwnedBooks } from "./book-read.service";
 import { ConfigTemplateService } from "@/modules/config";
 import { generationQueue } from "@/lib/queue";
 import { Book, Prisma } from "@prisma/client";
@@ -162,25 +163,7 @@ export class BookService {
    * Get all books for a user
    */
   static async getUserBooks(userId: string): Promise<Book[]> {
-    try {
-      const books = await prisma.book.findMany({
-        where: { userId },
-        orderBy: { createdAt: "desc" },
-        include: {
-          bookPuzzles: {
-            select: {
-              id: true,
-            },
-          },
-          qualityReport: true,
-        },
-      });
-
-      return books;
-    } catch (error) {
-      console.error("[BookService] Error fetching user books:", error);
-      return [];
-    }
+    return listOwnedBooks(userId);
   }
 
   /**
