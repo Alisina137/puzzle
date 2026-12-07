@@ -19,3 +19,5 @@ Previous read-only audit: 51 ready books, 1501 linked puzzles, 4 underfilled, 2 
 
 ## Unit verification
 18 isolated tests passed using local Node 22 type stripping, and strict TypeScript checking passed for book-integrity, read-retry and PDF disposition helpers. Full application Node 24 integration is not equivalent. The branch-specific CI workflow requests dependency install, Vitest, typecheck and build against disposable PostgreSQL and Redis services. CI results must be observed before release.
+
+The first CI run reported 24 Node tests passed and 47 Vitest tests passed but failed because Vitest also discovered two Node-only files; those files are now excluded from Vitest (they still run separately). The isolated smoke test exercises two-account access, queued jobs, regeneration, exact counts, reorder, PDF output and local history, and explicitly confirmed recovery on disposable services. It refuses production URLs and does not run on the user's computer by default.

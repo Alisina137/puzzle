@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
+    const body = await request.json().catch(()=>null);
     
     // Validate input
     const validationResult = createBookSchema.safeParse(body);
@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : "Failed to create book",
+        error: "Unable to create book. Check connectivity and review your settings.",
       },
       { status: 500 }
     );

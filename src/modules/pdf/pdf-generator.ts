@@ -368,6 +368,7 @@ export class PDFGenerator {
       }
     }
 
+    doc.x = doc.page.margins.left;
     doc.y = startY + rowCount * cellSize + 20;
   }
 
