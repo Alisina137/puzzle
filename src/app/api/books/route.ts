@@ -14,7 +14,16 @@ const createBookSchema = z.object({
   puzzleCount: z.number().int().min(1).max(100),
   targetAudience: z.string().min(1),
   difficultyLevel: z.string().min(1),
-  generationSettings: z.any().optional(),
+  generationSettings: z.object({
+    gridSize: z.number().int().min(5).max(25),
+    wordsPerPuzzle: z.number().int().min(3).max(30),
+    minWordLength: z.number().int().min(2).max(15),
+    maxWordLength: z.number().int().min(2).max(25),
+    directions: z.number().int().min(2).max(8),
+    allowReverse: z.boolean(),
+    overlap: z.enum(["low","medium","high"]),
+    vocabularyLevel: z.enum(["simple","common","intermediate","advanced"]),
+  }).passthrough().refine(s=>s.minWordLength<=s.maxWordLength&&s.maxWordLength<=s.gridSize,"Word lengths must fit the grid").optional(),
 });
 
 export const dynamic = "force-dynamic";
