@@ -53,6 +53,9 @@ export const exportQueue = new Queue(QUEUE_NAMES.EXPORT, {
   },
 });
 
+generationQueue.on('error', e=>console.warn('[Queue] Generation:',e.name));
+exportQueue.on('error', e=>console.warn('[Queue] Export:',e.name));
+
 // Get queue status
 export async function getQueueStatus(queueName: string): Promise<{
   waiting: number;

@@ -20,7 +20,8 @@
     "worker:start": "npx tsx start-worker.ts",
     "dev:all": "concurrently --kill-others --names web,worker \"npm run dev -- --hostname 127.0.0.1\" \"npm run worker\"",
     "doctor": "node --env-file=.env scripts/doctor.mjs",
-    "test:reliability": "node --test tests/read-retry.test.mjs"
+    "test:reliability": "node --test tests/read-retry.test.mjs",
+    "test:stabilization": "node --test tests/stabilization.test.mjs tests/read-retry.test.mjs"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.7.4",

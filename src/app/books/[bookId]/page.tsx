@@ -135,6 +135,15 @@ export default function BookPage() {
       toast.success("Generation queued",{id});setRefreshKey(n=>n+1);
     }catch(error){toast.error(error instanceof Error?error.message:"Generation unavailable",{id});}
   };
+  const acceptActualCount=async()=>{
+    if(!book||!window.confirm("Keep all "+book.bookPuzzles.length+" saved puzzles and update the requested count? No puzzles will be deleted."))return;
+    try{
+      const response=await fetch("/api/books/"+encodeURIComponent(bookId)+"/integrity",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({expected:book.puzzleCount,actual:book.bookPuzzles.length,confirm:true})});
+      const data=await response.json();
+      if(!response.ok||!data.success)throw new Error(data.error||"Unable to confirm count");
+      toast.success("Saved puzzle count confirmed");setRefreshKey(n=>n+1);
+    }catch(error){toast.error(error instanceof Error?error.message:"Count confirmation failed");}
+  };
   const handleExport = async () => {
     if (!book || isExporting) {
       return;
@@ -246,10 +255,7 @@ export default function BookPage() {
     setRefreshKey((prev) => prev + 1);
   };
 
-  const handleGenerationError = (error: string) => {
-    console.error("Generation error:", error);
-    setRefreshKey((prev) => prev + 1);
-  };
+  const handleGenerationError = (error: string) => { console.warn('Generation failed:',error); };
 
   const handleReorder = async (puzzleIds: string[]) => {
     try {
@@ -275,6 +281,7 @@ export default function BookPage() {
   };
 
   const handlePuzzleUpdate = (updatedPuzzle: BookPuzzle) => {
+    setRefreshKey(n=>n+1);
     setBook((prevBook) => {
       if (!prevBook) {
         return prevBook;
@@ -463,6 +470,7 @@ export default function BookPage() {
           </div>
         </div>
 
+        {!["pending","generating","exporting"].includes(book.status)&&book.bookPuzzles.length!==book.puzzleCount&&<div role="alert" className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-4"><p>Requested {book.puzzleCount} puzzles, but {book.bookPuzzles.length} are saved. Review before export. No records will be removed automatically.</p><div className="flex flex-wrap gap-2">{book.bookPuzzles.length<book.puzzleCount&&<button type="button" onClick={retryGeneration} className="rounded-lg border border-amber-400 px-3 py-2">Fill missing puzzles</button>}{book.bookPuzzles.length>0&&<button type="button" onClick={acceptActualCount} className="rounded-lg border border-amber-400 px-3 py-2">Keep all saved puzzles</button>}</div></div>}
         {(book.status === "pending" || book.status === "failed") && <button type="button" onClick={retryGeneration} className="rounded-lg border border-blue-300 bg-white px-4 py-2 text-blue-700">Retry generation</button>}
         {(book.status === "pending" ||
           book.status === "generating" ||

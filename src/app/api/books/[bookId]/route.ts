@@ -1,3 +1,4 @@
+import { retryDatabaseRead, safeErrorCode } from "@/lib/read-retry";
 ﻿import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
@@ -23,9 +24,9 @@ export async function GET(
       );
     }
 
-    const book = await prisma.book.findUnique({
+    const book = await retryDatabaseRead(()=>prisma.book.findUnique({
       where: {
-        id: bookId,
+        id: bookId, userId:session.user.id,
       },
       select: {
         id: true,
@@ -74,7 +75,7 @@ export async function GET(
           },
         },
       },
-    });
+    }));
 
     if (!book) {
       return Response.json(
@@ -95,14 +96,11 @@ export async function GET(
       data: book,
     });
   } catch (error: unknown) {
-    console.error("Error fetching book:", error);
+    console.error("Error fetching book:", safeErrorCode(error));
 
     return Response.json(
       {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Failed to fetch book",
+        error:"Unable to load book. Check database connection and retry.",code:safeErrorCode(error),
       },
       { status: 500 },
     );

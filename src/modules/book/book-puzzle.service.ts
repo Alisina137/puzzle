@@ -6,6 +6,7 @@ export interface PuzzleOperationResult {
   message: string;
   bookId: string;
   puzzleId?: string;
+  bookPuzzle?: unknown;
 }
 
 export class BookPuzzleService {
@@ -121,12 +122,13 @@ export class BookPuzzleService {
   ): Promise<PuzzleOperationResult> {
     try {
       const {GenerationService}=await import("@/modules/generation/generation.service");
-      await GenerationService.regeneratePuzzle(bookId,puzzleId,userId);
+      const bookPuzzle=await GenerationService.regeneratePuzzle(bookId,puzzleId,userId);
       return {
         success: true,
         message: "Puzzle regenerated successfully",
         bookId,
         puzzleId,
+        bookPuzzle,
       };
     } catch (error) {
       console.error("[BookPuzzleService] Error regenerating puzzle:", error);

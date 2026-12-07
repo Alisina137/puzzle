@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { RefreshCw, Trash2, Eye, Loader2, GripVertical } from "lucide-react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -22,6 +22,7 @@ interface PuzzleCardProps {
       };
     };
     puzzleVersion: {
+      data?: unknown;
       id: string;
       versionNumber: number;
     };
@@ -46,6 +47,7 @@ export function PuzzleCard({
   const [showPreview, setShowPreview] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [currentPuzzle, setCurrentPuzzle] = useState(puzzle);
+  useEffect(()=>setCurrentPuzzle(puzzle),[puzzle]);
 
   const {
     attributes,
@@ -90,7 +92,8 @@ export function PuzzleCard({
         throw new Error(result.error || "Failed to regenerate puzzle");
       }
 
-      const updatedPuzzle = result.data.bookPuzzle;
+      const updatedPuzzle = result.data?.bookPuzzle;
+      if(!result.success || !updatedPuzzle?.puzzle?.data || !updatedPuzzle?.puzzleVersion)throw new Error(result.error || 'Regeneration returned incomplete data; refresh the book');
       setCurrentPuzzle(updatedPuzzle);
 
       if (onUpdate) {
@@ -118,9 +121,11 @@ export function PuzzleCard({
     return colors[difficulty] || "bg-gray-100 text-gray-700";
   };
 
-  const previewWords = currentPuzzle.puzzle.data.words.slice(0, 5);
-  const remainingWords = currentPuzzle.puzzle.data.words.length - 5;
-  const gridPreview = currentPuzzle.puzzle.data.grid
+  const selected = currentPuzzle.puzzleVersion?.data as {grid?:string[][];words?:string[]}|undefined;
+  const displayData = {grid:Array.isArray(selected?.grid)?selected.grid:currentPuzzle.puzzle.data?.grid??[],words:Array.isArray(selected?.words)?selected.words:currentPuzzle.puzzle.data?.words??[]};
+  const previewWords = displayData.words.slice(0, 5);
+  const remainingWords = displayData.words.length - 5;
+  const gridPreview = displayData.grid
     .slice(0, 5)
     .map((row) => row.slice(0, 5));
 
@@ -172,10 +177,10 @@ export function PuzzleCard({
             )),
           )}
         </div>
-        {currentPuzzle.puzzle.data.grid.length > 5 && (
+        {displayData.grid.length > 5 && (
           <div className="text-xs text-gray-400 text-center mt-1">
-            ... {currentPuzzle.puzzle.data.grid.length}x
-            {currentPuzzle.puzzle.data.grid[0].length} grid
+            ... {displayData.grid.length}x
+            {displayData.grid[0].length} grid
           </div>
         )}
       </div>
@@ -284,11 +289,11 @@ export function PuzzleCard({
               style={{
                 gridTemplateColumns:
                   "repeat(" +
-                  currentPuzzle.puzzle.data.grid[0].length +
+                  displayData.grid[0].length +
                   ", 1fr)",
               }}
             >
-              {currentPuzzle.puzzle.data.grid.map((row, i) =>
+              {displayData.grid.map((row, i) =>
                 row.map((cell, j) => (
                   <div
                     key={i + "-" + j}
@@ -302,7 +307,7 @@ export function PuzzleCard({
             <div className="mt-4">
               <p className="text-sm font-medium text-gray-700">Words:</p>
               <div className="flex flex-wrap gap-1 mt-1">
-                {currentPuzzle.puzzle.data.words.map((word, index) => (
+                {displayData.words.map((word, index) => (
                   <span
                     key={index}
                     className="text-sm bg-blue-50 text-blue-700 px-2 py-1 rounded"

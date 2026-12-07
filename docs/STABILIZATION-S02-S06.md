@@ -10,9 +10,12 @@
 - Creation UI aligned to existing API 100-puzzle maximum. No native app, Netlify or EAS.
 
 ## Live integrity finding
-Previous read-only audit: 51 ready books, 1501 linked puzzles, 4 underfilled, 2 overfilled, 1 missing solution. Selected version records all had grid/word arrays. Existing records are left unchanged. Do not silently reduce expected counts or delete overfilled puzzles; review on an isolated branch and obtain owner approval for repair.
+Previous read-only audit: 51 ready books, 1501 linked puzzles, 4 underfilled, 2 overfilled, 1 missing solution. Selected version records all had grid/word arrays. Existing records are left unchanged. Candidate UI offers explicit fill-missing and keep-all-saved count confirmation, validating solutions and uniqueness before confirming. Never silently reduce expected counts or delete overfilled puzzles; exercise on isolated data first.
 
 ## Verification gates
 - Repository clone failed DNS in execution environment. Full install, typecheck, build, Vitest, API/browser and real PDF tests are NOT verified. Do not merge.
 - Exercise at least two users against isolated data: unauthorized quality/recommendations, book list, invalid JSON, registration, restart, duplicate generation requests, worker interruption, database failure, retries, solution paths, reorder/delete/regenerate, exports (A4/Letter, back/after/no solutions), Unicode filename, missing history file, repeated downloads. Never run destructive tests against the current production database.
 - S07–S10 security upgrades and final acceptance remain pending.
+
+## Unit verification
+18 isolated tests passed using local Node 22 type stripping, and strict TypeScript checking passed for book-integrity, read-retry and PDF disposition helpers. Full application Node 24 integration is not equivalent. The branch-specific CI workflow requests dependency install, Vitest, typecheck and build against disposable PostgreSQL and Redis services. CI results must be observed before release.

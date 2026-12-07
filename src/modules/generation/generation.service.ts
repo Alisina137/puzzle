@@ -137,7 +137,7 @@ export class GenerationService {
     for(let i=0;i<12&&!candidate;i++)candidate=createCandidate(book,seen);
     if(!candidate)throw new Error("Could not produce a unique valid replacement puzzle");
     const replacement=candidate;
-    await withOwnedBookLock(bookId,userId,async tx=>{
+    const updated=await withOwnedBookLock(bookId,userId,async tx=>{
       const current=await tx.book.findUniqueOrThrow({where:{id:bookId}});
       if(current.status==="generating"||current.status==="pending")throw new Error("Wait until book generation finishes");
       const link=await tx.bookPuzzle.findFirst({where:{id:target.id,bookId,puzzleId:target.puzzleId,puzzleVersionId:target.puzzleVersionId}});
@@ -148,7 +148,9 @@ export class GenerationService {
       await tx.regenerationRequest.create({data:{bookId,puzzleId:target.puzzleId,reason:"User requested regeneration",status:"completed",processedAt:new Date(),newPuzzleId:newLink.puzzleId}});
       const state=await assess(tx,bookId);
       await tx.book.update({where:{id:bookId},data:{status:isCompleteBook(current.puzzleCount,state.count,state.invalid)?"ready":"failed",qualityScore:Math.round(state.mean)}});
+      return tx.bookPuzzle.findUniqueOrThrow({where:{id:newLink.id},include:{puzzle:true,puzzleVersion:true,solution:true}});
     });
     try{await QualityReportService.generateReport(bookId);}catch{console.warn("[Generation] Quality report unavailable");}
+    return updated;
   }
 }

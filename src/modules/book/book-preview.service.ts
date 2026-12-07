@@ -84,8 +84,8 @@ export class BookPreviewService {
         difficultyLevel: book.difficultyLevel || undefined,
       };
     } catch (error) {
-      console.error("[BookPreviewService] Error getting preview:", error);
-      return null;
+      console.error("[BookPreviewService] Error getting preview:");
+      throw error;
     }
   }
 
@@ -155,8 +155,8 @@ export class BookPreviewService {
         difficultyLevel: book.difficultyLevel || undefined,
       };
     } catch (error) {
-      console.error("[BookPreviewService] Error getting quick preview:", error);
-      return null;
+      console.error("[BookPreviewService] Error getting quick preview:");
+      throw error;
     }
   }
 
@@ -204,8 +204,8 @@ export class BookPreviewService {
         difficultyLabel: puzzle.difficultyLabel || undefined,
       };
     } catch (error) {
-      console.error("[BookPreviewService] Error getting puzzle preview:", error);
-      return null;
+      console.error("[BookPreviewService] Error getting puzzle preview:");
+      throw error;
     }
   }
 }

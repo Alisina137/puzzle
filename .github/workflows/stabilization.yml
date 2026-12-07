@@ -1,0 +1,52 @@
+name: Stabilization verification
+on:
+  push:
+    branches: [stabilization-s02-s06]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: puzzle_test
+          POSTGRES_PASSWORD: local_ci_password
+          POSTGRES_DB: puzzle_stabilization
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U puzzle_test -d puzzle_stabilization" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://puzzle_test:local_ci_password@127.0.0.1:5432/puzzle_stabilization
+      REDIS_URL: redis://127.0.0.1:6379/15
+      UPSTASH_REDIS_REST_URL: http://127.0.0.1:9999
+      UPSTASH_REDIS_REST_TOKEN: isolated-ci-not-a-real-token
+      NEXTAUTH_SECRET: isolated-ci-secret-not-for-production
+      NEXTAUTH_URL: http://127.0.0.1:3000
+      NEXT_PUBLIC_APP_URL: http://127.0.0.1:3000
+      STORAGE_PATH: ./storage-ci
+      PUZZLE_TEST_ISOLATED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run db:generate
+      - run: npm run test:stabilization
+      - run: npx vitest run
+      - run: npm run type-check
+      - name: Initialize isolated database only
+        run: |
+          test "$PUZZLE_TEST_ISOLATED" = 1
+          test "$DATABASE_URL" = "postgresql://puzzle_test:local_ci_password@127.0.0.1:5432/puzzle_stabilization"
+          npx prisma db push --skip-generate
+      - run: npm run build

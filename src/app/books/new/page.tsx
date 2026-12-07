@@ -100,7 +100,7 @@ export default function CreateBookPage() {
       }
 
       toast.dismiss(toastId);
-      toast.success('Book created successfully! 🎉 Generation started.');
+      toast.success('Book saved. Check generation progress.');
       
       router.push('/books/' + encodeURIComponent(result.data.id));
     } catch (error) {

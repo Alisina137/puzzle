@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { BookPreviewService } from "@/modules/book";
+import { BookPreviewService } from "@/modules/book/book-preview.service";
 
 export async function GET(
   request: NextRequest,
@@ -38,7 +38,7 @@ export async function GET(
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : "Failed to get preview",
+        error: "Unable to load preview. Check connection and retry.",
       },
       { status: 500 }
     );

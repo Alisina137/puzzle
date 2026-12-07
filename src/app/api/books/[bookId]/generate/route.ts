@@ -10,7 +10,7 @@ export async function POST(_req:NextRequest,{params}:{params:{bookId:string}}){
     const book=await prisma.book.findFirst({where:{id:params.bookId,userId:session.user.id},select:{id:true}});
     if(!book)return apiResponse.notFound("Book not found");
     const {enqueueBookGeneration}=await import("@/modules/generation/enqueue");
-    const result=await enqueueBookGeneration(book.id,session.user.id);
+    const result=await enqueueBookGeneration(book.id,session.user.id,true);
     return apiResponse.success(result,result.alreadyComplete?"Book already generated":"Generation queued");
   }catch{return Response.json({success:false,error:"Unable to queue generation. Check Redis and retry."},{status:503});}
 }
