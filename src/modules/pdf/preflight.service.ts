@@ -1,3 +1,4 @@
+import { validateWordSearch } from "@/lib/book-integrity";
 import { prisma } from '@/lib/prisma';
 import { PreflightResult, PreflightCheck, KDPRequirements } from './preflight.types.js';
 import PDFDocument from 'pdfkit';
@@ -69,6 +70,9 @@ export class KDPPreflight {
     checks.push(this.checkPageCount(book.bookPuzzles.length));
     checks.push(this.checkPuzzleCount(book));
     checks.push(this.checkSolutions(book.bookPuzzles));
+    const keys=book.bookPuzzles.map(link=>JSON.stringify((link.puzzleVersion.data as any)?.grid));
+    const duplicates=keys.length-new Set(keys).size;
+    checks.push({name:'Duplicate grids',passed:duplicates===0,message:duplicates?duplicates+' duplicate grids need regeneration':'No exact duplicate grids',severity:duplicates?'error':'info'});
     checks.push(this.checkPuzzleQuality(book.bookPuzzles));
     checks.push(this.checkBookStatus(book.status));
     checks.push(this.checkFonts());
@@ -87,10 +91,10 @@ export class KDPPreflight {
     // For now, we'll assume the default is being used
     return {
       name: 'Page Size',
-      passed: true,
-      message: 'Page size is valid (Letter 8.5 x 11)',
+      passed: false,
+      message: 'Actual PDF page size not inspected; selected preset checked at export',
       details: 'Allowed: ' + allowed,
-      severity: 'info',
+      severity: 'warning',
     };
   }
 
@@ -102,10 +106,10 @@ export class KDPPreflight {
     
     return {
       name: 'Margins',
-      passed: true,
-      message: 'Margins meet minimum requirements',
+      passed: false,
+      message: 'Actual PDF margins not inspected',
       details: 'Min: ' + margins.minTop + 'pt top, ' + margins.minBottom + 'pt bottom, ' + margins.minLeft + 'pt left, ' + margins.minRight + 'pt right',
-      severity: 'info',
+      severity: 'warning',
     };
   }
 
@@ -155,11 +159,11 @@ export class KDPPreflight {
     const totalPuzzles = book.puzzleCount;
     const generatedPuzzles = book.bookPuzzles?.length || 0;
 
-    if (generatedPuzzles < totalPuzzles) {
+    if (generatedPuzzles !== totalPuzzles) {
       return {
         name: 'Puzzle Count',
         passed: false,
-        message: 'Not all puzzles generated (' + generatedPuzzles + '/' + totalPuzzles + ')',
+        message: 'Requested and actual puzzle counts differ (' + generatedPuzzles + '/' + totalPuzzles + ')',
         details: 'Book status: ' + book.status,
         severity: 'error',
       };
@@ -186,14 +190,14 @@ export class KDPPreflight {
    * Check solutions
    */
   private static checkSolutions(bookPuzzles: any[]): PreflightCheck {
-    const missingSolutions = bookPuzzles.filter((bp) => !bp.solution);
+    const missingSolutions = bookPuzzles.filter((bp) => bp.puzzleVersion.puzzleId!==bp.puzzleId || bp.solution?.isValid===false || validateWordSearch(bp.puzzleVersion.data,bp.solution?.data).length>0);
 
     if (missingSolutions.length > 0) {
       return {
         name: 'Solutions',
         passed: false,
-        message: missingSolutions.length + ' puzzles missing solutions',
-        details: 'Puzzle numbers: ' + missingSolutions.map((bp, i) => i + 1).join(', '),
+        message: missingSolutions.length + ' puzzles with missing or invalid solutions',
+        details: 'Puzzle numbers: ' + missingSolutions.map(bp => bp.displayNumber).join(', '),
         severity: 'error',
       };
     }
@@ -234,7 +238,7 @@ export class KDPPreflight {
    * Check book status
    */
   private static checkBookStatus(status: string): PreflightCheck {
-    if (status !== 'ready') {
+    if (status !== 'ready' && status !== 'exported') {
       return {
         name: 'Book Status',
         passed: false,
@@ -258,10 +262,10 @@ export class KDPPreflight {
   private static checkFonts(): PreflightCheck {
     return {
       name: 'Fonts',
-      passed: true,
-      message: 'Using standard fonts (Helvetica)',
-      details: 'Standard fonts are safe for KDP',
-      severity: 'info',
+      passed: false,
+      message: 'Font embedding not verified',
+      details: 'A separate exported-artifact check is required before commercial print submission',
+      severity: 'warning',
     };
   }
 

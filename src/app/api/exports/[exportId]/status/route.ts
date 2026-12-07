@@ -31,7 +31,7 @@ export async function GET(
     }
 
     // Verify ownership
-    if (exportRecord.userId !== session.user.id) {
+    if (exportRecord.userId !== session.user.id || exportRecord.book.userId !== session.user.id) {
       return Response.json({ error: "Forbidden" }, { status: 403 });
     }
 

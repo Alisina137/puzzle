@@ -35,7 +35,7 @@ export async function GET(
     }
 
     // Verify ownership
-    if (exportRecord.userId !== session.user.id) {
+    if (exportRecord.userId !== session.user.id || exportRecord.book.userId !== session.user.id) {
       return Response.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -46,23 +46,17 @@ export async function GET(
       );
     }
 
-    // Get file path
-    const storageDir = path.join(process.cwd(), "storage", "exports");
-    if (!fs.existsSync(storageDir)) {
-      return Response.json({ error: "Export file is not on this computer. Open the book and export it again." }, { status: 404 });
-    }
-    const files = fs.readdirSync(storageDir);
-    const file = files.find((f) => f.endsWith("_" + exportId + ".pdf"));
-
-    if (!file) {
-      return Response.json({ error: "Export file is not on this computer. Open the book and export it again." }, { status: 404 });
-    }
-
-    const filepath = path.join(storageDir, file);
-    const fileBuffer = fs.readFileSync(filepath);
+    const filepath=ExportService.getDownloadPath(exportId);
+    if(!filepath)return Response.json({error:"Export file is not on this computer. Open the book and export it again."},{status:404});
+    const fileBuffer=await fs.promises.readFile(filepath).catch(error=>{
+      if(error?.code==="ENOENT")return null;
+      throw error;
+    });
+    if(!fileBuffer)return Response.json({error:"Export file is missing. Export the book again."},{status:404});
+    if(fileBuffer.subarray(0,5).toString()!=="%PDF-" || !fileBuffer.subarray(-1024).includes(Buffer.from("%%EOF")) || (exportRecord.filesize!==null && exportRecord.filesize!==fileBuffer.length))return Response.json({error:"Export file is incomplete or corrupt. Export the book again."},{status:409});
 
     // Return file
-    return new Response(fileBuffer, {
+    return new Response(new Uint8Array(fileBuffer), {
       status: 200,
       headers: {
         "Content-Type": "application/pdf",
@@ -74,7 +68,7 @@ export async function GET(
   } catch (error: any) {
     console.error("Download error:", error);
     return Response.json(
-      { error: error.message || "Failed to download export" },
+      { error: "Failed to read export file" },
       { status: 500 },
     );
   }

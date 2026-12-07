@@ -1,6 +1,7 @@
 ﻿import { prisma } from "@/lib/prisma";
 import { PDFGenerator } from "@/modules/pdf/pdf-generator";
 import fs from "fs";
+import { randomUUID } from "node:crypto";
 import path from "path";
 
 export interface ExportOptions {
@@ -22,8 +23,7 @@ export interface ExportResult {
 
 export class ExportService {
   private static readonly STORAGE_DIR = path.join(
-    process.cwd(),
-    "storage",
+    path.resolve(process.env.STORAGE_PATH || "./storage"),
     "exports",
   );
 
@@ -62,8 +62,7 @@ export class ExportService {
     };
   }
 
-  static async generateExport(exportId: string): Promise<ExportResult> {
-    this.initStorage();
+  static async generateExport(exportId: string, generatedBuffer?: Buffer): Promise<ExportResult> {
 
     const exportRecord = await prisma.export.findUnique({
       where: { id: exportId },
@@ -77,40 +76,38 @@ export class ExportService {
       throw new Error("Export record not found");
     }
 
-    await prisma.export.update({
-      where: { id: exportId },
-      data: {
-        status: "processing",
-      },
-    });
+    if(exportRecord.book.userId!==exportRecord.userId)throw new Error('Export ownership mismatch');
+    const claim=await prisma.export.updateMany({where:{id:exportId,status:{in:['pending','failed']}},data:{status:'processing'}});
+    if(!claim.count)throw new Error('Export already processing or complete');
 
+    let tempPath: string | undefined;
     try {
       const options: ExportOptions =
         (exportRecord.options as ExportOptions | null) ?? {};
 
-      const result = await PDFGenerator.generateBookPDF(
-        exportRecord.bookId,
-        options,
-      );
+      const buffer=generatedBuffer ?? (await PDFGenerator.generateBookPDF(exportRecord.bookId,options,exportRecord.userId)).buffer;
+      if(buffer.subarray(0,5).toString()!=='%PDF-' || !buffer.subarray(-1024).includes(Buffer.from('%%EOF')))throw new Error('Invalid PDF output');
 
       const safeBookTitle = exportRecord.book.title
         .replace(/[^a-zA-Z0-9]/g, "_")
         .replace(/_+/g, "_")
         .replace(/^_+|_+$/g, "");
 
-      const filename = `${safeBookTitle || "book"}_${exportRecord.id}.pdf`;
+      const filename = `${(safeBookTitle || "book").slice(0,100)}_${exportRecord.id}.pdf`;
       const filePath = path.join(this.STORAGE_DIR, filename);
 
-      this.initStorage();
-
-      fs.writeFileSync(filePath, result.buffer);
+      await fs.promises.mkdir(this.STORAGE_DIR,{recursive:true});
+      tempPath=filePath+'.'+randomUUID()+'.tmp';
+      await fs.promises.writeFile(tempPath,buffer,{flag:'wx'});
+      await fs.promises.rename(tempPath,filePath);
+      tempPath=undefined;
 
       const updated = await prisma.export.update({
         where: { id: exportId },
         data: {
           status: "completed",
           url: `/api/exports/${exportId}/download`,
-          filesize: result.buffer.length,
+          filesize: buffer.length,
           completedAt: new Date(),
         },
       });
@@ -126,7 +123,8 @@ export class ExportService {
         completedAt: updated.completedAt || undefined,
       };
     } catch (error) {
-      console.error(`Export generation failed for ${exportId}:`, error);
+      if(tempPath)await fs.promises.rm(tempPath,{force:true}).catch(()=>{});
+      console.error('Export generation failed:',exportId);
 
       await prisma.export.update({
         where: { id: exportId },
@@ -160,9 +158,9 @@ export class ExportService {
     };
   }
 
-  static async getExportHistory(bookId: string): Promise<ExportResult[]> {
+  static async getExportHistory(bookId: string, userId?:string): Promise<ExportResult[]> {
     const exports = await prisma.export.findMany({
-      where: { bookId },
+      where: { bookId, ...(userId ? {userId} : {}) },
       orderBy: { createdAt: "desc" },
     });
 
@@ -186,7 +184,7 @@ export class ExportService {
     const files = fs.readdirSync(this.STORAGE_DIR);
 
     const file = files.find(
-      (filename) => filename.endsWith(".pdf") && filename.includes(exportId),
+      (filename) => filename.endsWith("_"+exportId+".pdf"),
     );
 
     return file ? path.join(this.STORAGE_DIR, file) : "";
@@ -235,4 +233,3 @@ export class ExportService {
   }
 }
 
-ExportService.initStorage();

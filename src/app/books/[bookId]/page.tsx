@@ -170,6 +170,8 @@ export default function BookPage() {
         throw new Error(message);
       }
 
+      if(!response.headers.get('content-type')?.includes('application/pdf'))throw new Error('Server did not return a PDF');
+      const historySaved=response.headers.get('X-Export-History')==='saved';
       const blob = await response.blob();
       const url = window.URL.createObjectURL(blob);
 
@@ -184,7 +186,9 @@ export default function BookPage() {
       setTimeout(() => window.URL.revokeObjectURL(url), 30000);
 
       toast.dismiss(toastId);
-      toast.success("PDF exported successfully! 📄");
+      toast.success("PDF exported successfully");
+      if(!historySaved)toast.warning("PDF downloaded, but local export history could not be saved");
+      setRefreshKey(n=>n+1);
     } catch (error: unknown) {
       console.error("Export error:", error);
 

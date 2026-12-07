@@ -1,3 +1,5 @@
+import { exportOptionsSchema, ExportIntegrityError } from "@/modules/pdf/export-options";
+import {z} from "zod";
 ﻿import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getServerSession } from 'next-auth';
@@ -34,7 +36,7 @@ export async function GET(req: NextRequest) {
         );
       }
 
-      exports = await ExportService.getExportHistory(bookId);
+      exports = await ExportService.getExportHistory(bookId,session.user.id);
     } else {
       // Get all exports for the user
       exports = await prisma.export.findMany({
@@ -65,8 +67,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const body = await req.json();
-    const { bookId, pageSize = 'A4', includeSolutions = true, solutionPlacement = 'back' } = body;
+    const parsed=exportOptionsSchema.extend({bookId:z.string().min(1)}).safeParse(await req.json().catch(()=>null));
+    if(!parsed.success)return Response.json({error:'Invalid export options'},{status:400});
+    const {bookId,pageSize,includeSolutions,solutionPlacement}=parsed.data;
 
     if (!bookId) {
       return Response.json(
@@ -95,7 +98,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (book.status !== 'ready') {
+    if (book.status !== 'ready' && book.status !== 'exported') {
       return Response.json(
         { error: 'Book must be ready before exporting' },
         { status: 400 }
@@ -109,24 +112,13 @@ export async function POST(req: NextRequest) {
       solutionPlacement,
     });
 
-    // Start generation in background (fire and forget)
-    ExportService.generateExport(exportRecord.id)
-      .then((result) => {
-        console.log('Export completed:', result.id);
-      })
-      .catch((error) => {
-        console.error('Export failed:', error);
-      });
-
-    return Response.json({
-      success: true,
-      data: exportRecord,
-      message: 'Export started',
-    }, { status: 202 });
+    const completed=await ExportService.generateExport(exportRecord.id);
+    return Response.json({success:true,data:completed,message:'Export completed'},{status:201});
   } catch (error: any) {
-    console.error('Error creating export:', error);
+    if(error instanceof ExportIntegrityError)return Response.json({error:error.message},{status:409});
+    console.error('Error creating export:', error?.name);
     return Response.json(
-      { error: error.message || 'Failed to create export' },
+      { error: 'Failed to create export; check connection and retry' },
       { status: 500 }
     );
   }

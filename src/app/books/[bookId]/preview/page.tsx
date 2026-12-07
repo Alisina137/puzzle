@@ -87,6 +87,7 @@ export default function BookPreviewPage() {
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
       toast.success("PDF downloaded", { id: notice });
+      if(response.headers.get("X-Export-History")!=="saved")toast.warning("PDF downloaded, but local export history could not be saved");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to export PDF", { id: notice });
     } finally {

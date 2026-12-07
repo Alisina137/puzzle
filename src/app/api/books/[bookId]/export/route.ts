@@ -1,3 +1,5 @@
+import { exportOptionsSchema, ExportIntegrityError } from "@/modules/pdf/export-options";
+import { safeErrorCode } from "@/lib/read-retry";
 import { pdfDisposition } from "@/lib/pdf-disposition";
 import { NextRequest } from "next/server";
 import { PDFGenerator } from "@/modules/pdf/pdf-generator";
@@ -17,7 +19,8 @@ export async function POST(
     }
 
     const { bookId } = await context.params;
-    const body = await req.json();
+    const parsed=exportOptionsSchema.safeParse(await req.json().catch(()=>null));
+    if(!parsed.success)return Response.json({error:'Invalid export options'},{status:400});
 
     // Verify book ownership
     const book = await prisma.book.findUnique({
@@ -33,7 +36,7 @@ export async function POST(
       return Response.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    if (book.status !== "ready") {
+    if (book.status !== "ready" && book.status !== "exported") {
       return Response.json(
         { error: "Book must be ready before exporting" },
         { status: 400 },
@@ -41,13 +44,14 @@ export async function POST(
     }
 
     // Generate PDF
-    const options = {
-      pageSize: body.pageSize || "A4",
-      includeSolutions: body.includeSolutions !== false,
-      solutionPlacement: body.solutionPlacement || "back",
-    };
-
-    const result = await PDFGenerator.generateBookPDF(bookId, options);
+    const result = await PDFGenerator.generateBookPDF(bookId, parsed.data, session.user.id);
+    let historySaved=false;
+    try {
+      const {ExportService}=await import('@/modules/export/export.service');
+      const record=await ExportService.createExport(bookId,session.user.id,parsed.data);
+      await ExportService.generateExport(record.id,result.buffer);
+      historySaved=true;
+    } catch {console.warn('[Export] PDF generated; local export history not saved');}
 
     // Return PDF as file
     return new Response(new Uint8Array(result.buffer), {
@@ -56,13 +60,15 @@ export async function POST(
         "Content-Type": "application/pdf",
         "Content-Disposition": pdfDisposition(book.title),
         "Cache-Control": "private, no-store",
+        "X-Export-History": historySaved ? "saved" : "unavailable",
         "Content-Length": result.buffer.length.toString(),
       },
     });
   } catch (error: any) {
-    console.error("Export error:", error);
+    if(error instanceof ExportIntegrityError)return Response.json({error:error.message},{status:409});
+    console.error("Export error:",safeErrorCode(error));
     return Response.json(
-      { error: error.message || "Failed to generate PDF" },
+      { error: "PDF generation failed. Retry after checking the database connection." },
       { status: 500 },
     );
   }

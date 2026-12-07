@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import {toast} from 'sonner';
 import {
   Download,
   Loader2,
@@ -124,7 +125,8 @@ export function ExportsList({ bookId }: ExportsListProps) {
       );
 
       if (!response.ok) {
-        throw new Error('Failed to download');
+        const problem=await response.json().catch(()=>null);
+        throw new Error(problem?.error || 'Failed to download');
       }
 
       const blob = await response.blob();
@@ -139,10 +141,10 @@ export function ExportsList({ bookId }: ExportsListProps) {
       link.click();
       document.body.removeChild(link);
 
-      window.URL.revokeObjectURL(url);
+      setTimeout(()=>window.URL.revokeObjectURL(url),30000);
     } catch (error) {
       console.error('Download error:', error);
-      alert('Failed to download export');
+      toast.error(error instanceof Error?error.message:'Failed to download export');
     }
   };
 
@@ -160,7 +162,7 @@ export function ExportsList({ bookId }: ExportsListProps) {
   if (error) {
     return (
       <div className="text-center py-8 text-red-500">
-        <p>{error}</p>
+        <p>{error}</p><button onClick={fetchExports} className="mt-2 underline">Retry</button>
       </div>
     );
   }
