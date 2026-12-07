@@ -16,7 +16,6 @@ export async function GET(
   { params: routeParams }: { params: Promise<{ id: string }> }
 ) {
   const params = await routeParams;
-  const params = await routeParams;
   try {
     const session = await getServerSession(authOptions);
     
@@ -56,7 +55,6 @@ export async function PUT(
   request: NextRequest,
   { params: routeParams }: { params: Promise<{ id: string }> }
 ) {
-  const params = await routeParams;
   const params = await routeParams;
   try {
     const session = await getServerSession(authOptions);
@@ -112,7 +110,6 @@ export async function DELETE(
   request: NextRequest,
   { params: routeParams }: { params: Promise<{ id: string }> }
 ) {
-  const params = await routeParams;
   const params = await routeParams;
   try {
     const session = await getServerSession(authOptions);

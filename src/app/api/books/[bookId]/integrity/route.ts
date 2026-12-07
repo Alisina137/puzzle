@@ -6,7 +6,6 @@ import {z} from 'zod';
 
 export async function PATCH(req:Request,{ params: routeParams }:{params:Promise<{bookId:string}>}){
   const params = await routeParams;
-  const params = await routeParams;
   const session=await getServerSession(authOptions);
   if(!session?.user?.id)return Response.json({error:'Unauthorized'},{status:401});
   const parsed=z.object({expected:z.number().int().nonnegative(),actual:z.number().int().positive(),confirm:z.literal(true)}).safeParse(await req.json().catch(()=>null));

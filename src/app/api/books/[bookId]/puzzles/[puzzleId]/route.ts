@@ -8,7 +8,6 @@ export async function DELETE(
   { params: routeParams }: { params: Promise<{ bookId: string; puzzleId: string }> }
 ) {
   const params = await routeParams;
-  const params = await routeParams;
   try {
     const session = await getServerSession(authOptions);
     
