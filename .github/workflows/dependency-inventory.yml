@@ -1,0 +1,19 @@
+name: Dependency inventory
+on:
+  push:
+    branches: [stabilization-s07-s10]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Audit resolved dependencies
+        run: |
+          npm audit --json > /tmp/puzzle-audit.json || true
+          node -e 'const a=require("/tmp/puzzle-audit.json"); console.log(JSON.stringify(a,null,2)); if(a.error) process.exit(1)'
