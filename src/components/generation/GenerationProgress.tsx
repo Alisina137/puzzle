@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Loader2,
   CheckCircle,
@@ -36,14 +36,17 @@ export function GenerationProgress({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const callbacks=useRef({onComplete,onError});
+  useEffect(()=>{callbacks.current={onComplete,onError};},[onComplete,onError]);
   useEffect(() => {
-    let interval: NodeJS.Timeout;
+    let interval: ReturnType<typeof setTimeout>;
+    let terminal=false;
     let isMounted = true;
 
     async function fetchProgress() {
       try {
         const url = "/api/books/" + bookId + "/progress";
-        const response = await fetch(url);
+        const response = await fetch(url,{cache:'no-store'});
 
         if (!response.ok) {
           throw new Error("Failed to fetch progress");
@@ -58,9 +61,9 @@ export function GenerationProgress({
           setError(null);
 
           if (data.status === "ready") {
-            onComplete?.();
+            terminal=true; callbacks.current.onComplete?.();
           } else if (data.status === "failed") {
-            onError?.(data.error || "Generation failed");
+            terminal=true; callbacks.current.onError?.(data.error || "Generation failed");
           }
         }
       } catch (err: unknown) {
@@ -71,20 +74,18 @@ export function GenerationProgress({
           setError(message);
           setLoading(false);
         }
-      }
+      } finally { if(isMounted&&!terminal)interval=setTimeout(fetchProgress,2000); }
     }
 
     // Initial fetch
     fetchProgress();
 
-    // Poll every 2 seconds
-    interval = setInterval(fetchProgress, 2000);
 
     return () => {
       isMounted = false;
-      clearInterval(interval);
+      clearTimeout(interval);
     };
-  }, [bookId, onComplete, onError]);
+  }, [bookId]);
 
   if (loading) {
     return (

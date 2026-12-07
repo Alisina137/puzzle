@@ -20,6 +20,7 @@ export interface PlacementResult {
 
 export interface PlacementOptions {
   maxAttempts?: number;
+  maxDirections?: number;
   allowBackwards?: boolean;
   randomizeDirection?: boolean;
 }

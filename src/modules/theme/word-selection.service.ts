@@ -75,7 +75,7 @@ export class WordSelectionService {
     }
 
     const themeKey = theme as ThemeKey;
-    let allWords = THEME_WORDS[themeKey];
+    let allWords = [...new Set(THEME_WORDS[themeKey].filter(word => /^[A-Z]+$/.test(word)))];
 
     allWords = allWords.filter(
       (word) => word.length >= minWordLength && word.length <= maxWordLength,

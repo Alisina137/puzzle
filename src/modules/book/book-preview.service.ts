@@ -41,6 +41,7 @@ export class BookPreviewService {
                   },
                 },
               },
+              puzzleVersion: true,
               solution: true,
             },
             orderBy: { position: "asc" },
@@ -58,7 +59,7 @@ export class BookPreviewService {
 
       const puzzles: PuzzlePreviewData[] = book.bookPuzzles.map((bp) => {
         const puzzle = bp.puzzle;
-        const puzzleData = puzzle.data as any;
+        const puzzleData = bp.puzzleVersion.data as any;
         const solutionData = bp.solution?.data as any;
 
         return {
@@ -107,6 +108,7 @@ export class BookPreviewService {
                   difficultyLabel: true,
                 },
               },
+              puzzleVersion: true,
               solution: {
                 select: {
                   data: true,
@@ -128,7 +130,7 @@ export class BookPreviewService {
 
       const puzzles: PuzzlePreviewData[] = book.bookPuzzles.map((bp) => {
         const puzzle = bp.puzzle;
-        const puzzleData = puzzle.data as any;
+        const puzzleData = bp.puzzleVersion.data as any;
         const solutionData = bp.solution?.data as any;
 
         return {
@@ -178,6 +180,7 @@ export class BookPreviewService {
               },
             },
           },
+          puzzleVersion: true,
           solution: true,
         },
       });
@@ -187,7 +190,7 @@ export class BookPreviewService {
       }
 
       const puzzle = bookPuzzle.puzzle;
-      const puzzleData = puzzle.data as any;
+      const puzzleData = bookPuzzle.puzzleVersion.data as any;
       const solutionData = bookPuzzle.solution?.data as any;
 
       return {

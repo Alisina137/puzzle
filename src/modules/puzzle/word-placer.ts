@@ -49,6 +49,7 @@ export class WordPlacer {
       maxAttempts = 100,
       allowBackwards = true,
       randomizeDirection = true,
+      maxDirections = 8,
     } = options;
 
     const placedWords: PlacedWord[] = [];
@@ -72,7 +73,7 @@ export class WordPlacer {
           workingGrid,
           word,
           allowBackwards,
-        );
+        ).slice(0, Math.max(2, Math.min(8, maxDirections)));
 
         // Shuffle directions for randomness
         if (randomizeDirection) {
@@ -151,9 +152,9 @@ export class WordPlacer {
 
       // Check if word fits in grid
       if (d.dr > 0 && endRow > maxRow) return false;
-      if (d.dr < 0 && endRow < 0) return false;
+      if (d.dr < 0 && -endRow > maxRow) return false;
       if (d.dc > 0 && endCol > maxCol) return false;
-      if (d.dc < 0 && endCol < 0) return false;
+      if (d.dc < 0 && -endCol > maxCol) return false;
 
       return true;
     });

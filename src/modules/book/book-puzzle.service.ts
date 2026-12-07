@@ -1,3 +1,4 @@
+import { withOwnedBookLock } from "./book-lock";
 import { prisma } from "@/lib/prisma";
 
 export interface PuzzleOperationResult {
@@ -17,79 +18,18 @@ export class BookPuzzleService {
     userId: string
   ): Promise<PuzzleOperationResult> {
     try {
-      // Verify book ownership
-      const book = await prisma.book.findUnique({
-        where: { id: bookId },
+      await withOwnedBookLock(bookId,userId,async tx=>{
+        const book=await tx.book.findUniqueOrThrow({where:{id:bookId}});
+        if(["pending","generating"].includes(book.status))throw new Error("Wait for generation before deleting a puzzle");
+        const link=await tx.bookPuzzle.findFirst({where:{bookId,OR:[{puzzleId},{id:puzzleId}]}});
+        if(!link)throw new Error("Puzzle not found in this book");
+        await tx.bookPuzzle.delete({where:{id:link.id}});
+        const remaining=await tx.bookPuzzle.findMany({where:{bookId},orderBy:{position:"asc"}});
+        const offset=Math.max(0,...remaining.flatMap(link=>[link.position,link.displayNumber]))+remaining.length+1;
+        for(let i=0;i<remaining.length;i++)await tx.bookPuzzle.update({where:{id:remaining[i].id},data:{position:offset+i,displayNumber:offset+i+1}});
+        for(let i=0;i<remaining.length;i++)await tx.bookPuzzle.update({where:{id:remaining[i].id},data:{position:i,displayNumber:i+1}});
+        await tx.book.update({where:{id:bookId},data:{puzzleCount:Math.max(0,book.puzzleCount-1),status:remaining.length===book.puzzleCount-1&&remaining.length>0?book.status:"failed"}});
       });
-
-      if (!book) {
-        return {
-          success: false,
-          message: "Book not found",
-          bookId,
-        };
-      }
-
-      if (book.userId !== userId) {
-        return {
-          success: false,
-          message: "Unauthorized",
-          bookId,
-        };
-      }
-
-      // Find the bookPuzzle entry
-      const bookPuzzle = await prisma.bookPuzzle.findFirst({
-        where: {
-          bookId,
-          puzzleId,
-        },
-      });
-
-      if (!bookPuzzle) {
-        return {
-          success: false,
-          message: "Puzzle not found in this book",
-          bookId,
-          puzzleId,
-        };
-      }
-
-      // Delete the bookPuzzle relationship
-      await prisma.bookPuzzle.delete({
-        where: {
-          id: bookPuzzle.id,
-        },
-      });
-
-      // Update book puzzle count
-      await prisma.book.update({
-        where: { id: bookId },
-        data: {
-          puzzleCount: {
-            decrement: 1,
-          },
-        },
-      });
-
-      // Reorder remaining puzzles
-      const remainingBookPuzzles = await prisma.bookPuzzle.findMany({
-        where: { bookId },
-        orderBy: { position: "asc" },
-      });
-
-      for (let i = 0; i < remainingBookPuzzles.length; i++) {
-        await prisma.bookPuzzle.update({
-          where: {
-            id: remainingBookPuzzles[i].id,
-          },
-          data: {
-            position: i,
-            displayNumber: i + 1,
-          },
-        });
-      }
-
       return {
         success: true,
         message: "Puzzle deleted successfully",
@@ -100,7 +40,7 @@ export class BookPuzzleService {
       console.error("[BookPuzzleService] Error deleting puzzle:", error);
       return {
         success: false,
-        message: error instanceof Error ? error.message : "Failed to delete puzzle",
+        message: "Unable to delete puzzle; verify ownership and generation status",
         bookId,
         puzzleId,
       };
@@ -180,70 +120,11 @@ export class BookPuzzleService {
     userId: string
   ): Promise<PuzzleOperationResult> {
     try {
-      // Verify book ownership
-      const book = await prisma.book.findUnique({
-        where: { id: bookId },
-      });
-
-      if (!book) {
-        return {
-          success: false,
-          message: "Book not found",
-          bookId,
-        };
-      }
-
-      if (book.userId !== userId) {
-        return {
-          success: false,
-          message: "Unauthorized",
-          bookId,
-        };
-      }
-
-      // Find the bookPuzzle entry
-      const bookPuzzle = await prisma.bookPuzzle.findFirst({
-        where: {
-          bookId,
-          puzzleId,
-        },
-        include: {
-          puzzle: true,
-          solution: true,
-        },
-      });
-
-      if (!bookPuzzle) {
-        return {
-          success: false,
-          message: "Puzzle not found in this book",
-          bookId,
-          puzzleId,
-        };
-      }
-
-      // Create a regeneration request
-      await prisma.regenerationRequest.create({
-        data: {
-          bookId,
-          puzzleId,
-          reason: "User requested regeneration",
-          status: "pending",
-          requestedAt: new Date(),
-        },
-      });
-
-      // Update puzzle status
-      await prisma.puzzle.update({
-        where: { id: puzzleId },
-        data: {
-          validationStatus: "needs_regeneration",
-        },
-      });
-
+      const {GenerationService}=await import("@/modules/generation/generation.service");
+      await GenerationService.regeneratePuzzle(bookId,puzzleId,userId);
       return {
         success: true,
-        message: "Puzzle queued for regeneration",
+        message: "Puzzle regenerated successfully",
         bookId,
         puzzleId,
       };

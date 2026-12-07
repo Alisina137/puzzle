@@ -1,5 +1,5 @@
 ﻿import { prisma } from '@/lib/prisma';
-import { generationQueue } from '@/lib/queue';
+
 
 export interface ProgressStatus {
   bookId: string;
@@ -22,21 +22,19 @@ export class ProgressService {
       where: {
         id: bookId,
       },
-      include: {
-        bookPuzzles: true,
-      },
+      include: { _count: { select: { bookPuzzles: true } } },
     });
 
     if (!book) {
       throw new Error('Book not found');
     }
 
-    const generated = book.bookPuzzles.length;
+    const generated = book._count.bookPuzzles;
     const total = book.puzzleCount;
 
     const calculatedProgress =
       total > 0
-        ? Math.round((generated / total) * 100)
+        ? Math.min(100, Math.round((generated / total) * 100))
         : 0;
 
     const progress: ProgressStatus = {
@@ -45,45 +43,13 @@ export class ProgressService {
       progress: calculatedProgress,
       generated,
       total,
-      failedPuzzles: 0,
+      failedPuzzles: book.status === 'failed' ? Math.max(0,total-generated) : 0,
       qualityScore: book.qualityScore
         ? Number(book.qualityScore)
         : undefined,
     };
 
-    // Find the active generation job for this book.
-    try {
-      const jobs = await generationQueue.getJobs([
-        'waiting',
-        'active',
-        'delayed',
-      ]);
-
-      const job = jobs.find(
-        (candidate) => candidate.data?.bookId === bookId,
-      );
-
-      if (job) {
-        progress.jobId = job.id;
-
-        progress.progress =
-          typeof job.progress === 'number'
-            ? job.progress
-            : calculatedProgress;
-
-        if (book.status === 'pending') {
-          progress.status = 'pending';
-        } else if (book.status === 'generating') {
-          progress.status = 'generating';
-        }
-      }
-    } catch (error) {
-      console.error(
-        'Failed to get generation job progress:',
-        error,
-      );
-    }
-
+    // Database progress remains available during Redis outages.
     return progress;
   }
 
@@ -94,15 +60,9 @@ export class ProgressService {
     bookId: string,
   ): Promise<boolean> {
     try {
-      const jobs = await generationQueue.getJobs([
-        'waiting',
-        'active',
-        'delayed',
-      ]);
-
-      const job = jobs.find(
-        (candidate) => candidate.data?.bookId === bookId,
-      );
+      const { generationQueue } = await import('@/lib/queue');
+      const job = await generationQueue.getJob('generate-' + bookId);
+      if (job && !['waiting','delayed'].includes(await job.getState())) return false;
 
       if (!job) {
         return false;

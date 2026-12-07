@@ -2,11 +2,8 @@ import "dotenv/config";
 import { Queue, Worker, Job } from "bullmq";
 import { producerConnection, isRedisConfigured } from "@/lib/redis";
 
-// Define queue names
-export const QUEUE_NAMES = {
-  GENERATION: "puzzle-generation",
-  EXPORT: "puzzle-export",
-} as const;
+import { QUEUE_NAMES } from "./queue-names";
+export { QUEUE_NAMES } from "./queue-names";
 
 // Check if Redis is configured
 if (!isRedisConfigured()) {

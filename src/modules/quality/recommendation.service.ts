@@ -372,29 +372,10 @@ export class RecommendationService {
    */
   private static async regeneratePuzzle(bookId: string, puzzleId: string): Promise<void> {
     try {
-      const ownedLink=await prisma.bookPuzzle.findFirst({where:{bookId,puzzleId},select:{id:true}});
-      if(!ownedLink)throw new Error("Puzzle not found in this book");
-      // Mark the puzzle for regeneration
-      await prisma.regenerationRequest.create({
-        data: {
-          bookId,
-          puzzleId,
-          reason: "Quality recommendation",
-          status: "pending",
-          requestedAt: new Date(),
-        },
-      });
-
-      // Update puzzle status
-      await prisma.puzzle.update({
-        where: { id: puzzleId },
-        data: {
-          validationStatus: "needs_regeneration",
-        },
-      });
-
-      // Log the action
-      console.log(`[RecommendationService] Queued regeneration for puzzle ${puzzleId} in book ${bookId}`);
+      const book=await prisma.book.findUnique({where:{id:bookId},select:{userId:true}});
+      if(!book)throw new Error("Book not found");
+      const {GenerationService}=await import("@/modules/generation/generation.service");
+      await GenerationService.regeneratePuzzle(bookId,puzzleId,book.userId);
     } catch (error) {
       console.error(`[RecommendationService] Error regenerating puzzle ${puzzleId}:`, error);
       throw error;

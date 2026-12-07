@@ -1,3 +1,5 @@
+import { validateWordSearch } from "@/lib/book-integrity";
+import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 
@@ -45,6 +47,7 @@ export class QualityReportService {
           bookPuzzles: {
             include: {
               puzzle: true,
+              puzzleVersion: true,
               solution: true,
             },
             orderBy: {
@@ -90,31 +93,11 @@ export class QualityReportService {
         const issues: string[] = [];
         let status: "valid" | "warning" | "error" = "valid";
 
-        // Validate puzzle data
-        if (!puzzle.data || typeof puzzle.data !== "object") {
-          issues.push("Puzzle data is missing or invalid");
-          status = "error";
-        }
-
-        // Validate grid exists
-        if (puzzle.data && !(puzzle.data as any).grid) {
-          issues.push("Puzzle grid is missing");
-          status = "error";
-        }
-
-        // Validate words exist
-        if (puzzle.data && !(puzzle.data as any).words) {
-          issues.push("Puzzle words are missing");
-          status = "error";
-        }
-
-        // Validate solution exists
-        if (!solution) {
-          issues.push("Solution is missing");
-          status = "error";
-        } else {
-          verifiedSolutions++;
-        }
+        const content=bookPuzzle.puzzleVersion.data;
+        const errors=validateWordSearch(content,solution?.data);
+        if(bookPuzzle.puzzleVersion.puzzleId!==puzzle.id)errors.push("Puzzle version mismatch");
+        if(solution?.isValid===false)errors.push("Solution flagged invalid");
+        if(errors.length){issues.push(...errors);status="error";}else{verifiedSolutions++;}
 
         // Check puzzle quality score
         const qualityScoreNum = puzzle.qualityScore
@@ -137,17 +120,17 @@ export class QualityReportService {
         }
 
         // Check for duplicates
-        const fingerprint = puzzle.fingerprint;
+        const fingerprint = createHash('sha256').update(JSON.stringify((content as any)?.grid ?? null)).digest('hex');
         if (fingerprint) {
           if (fingerprints.includes(fingerprint)) {
             duplicateCount++;
             issues.push("Duplicate puzzle detected");
-            status = status === "error" ? "error" : "warning";
+            status = "error";
           }
           fingerprints.push(fingerprint);
         }
 
-        if (issues.length === 0) {
+        if (status !== 'error') {
           validPuzzles++;
         }
 
@@ -161,7 +144,7 @@ export class QualityReportService {
       }
 
       // Calculate difficulty consistency
-      let difficultyConsistency = 0;
+      let difficultyConsistency = scores.length === 1 ? 100 : 0;
       if (scores.length > 1) {
         const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
         const variance =
@@ -208,9 +191,11 @@ export class QualityReportService {
       }
 
       // Calculate overall score
-      const validationRate = totalPuzzles > 0 ? validPuzzles / totalPuzzles : 0;
+      const expected = Math.max(book.puzzleCount,totalPuzzles,1);
+      if(book.puzzleCount!==totalPuzzles){warnings.push('Requested and actual puzzle counts differ');recommendations.push('Review book count before export');}
+      const validationRate = validPuzzles / expected;
       const solutionRate =
-        totalPuzzles > 0 ? verifiedSolutions / totalPuzzles : 0;
+        verifiedSolutions / expected;
       const duplicatePenalty = Math.min(duplicateCount * 5, 30);
       const consistencyBonus = difficultyConsistency > 80 ? 5 : 0;
 
@@ -234,21 +219,7 @@ export class QualityReportService {
         recommendations: recommendations,
       };
 
-      // Check if a report already exists
-      const existingReport = await prisma.bookQualityReport.findUnique({
-        where: { bookId },
-      });
-
-      if (existingReport) {
-        await prisma.bookQualityReport.update({
-          where: { bookId },
-          data: reportData,
-        });
-      } else {
-        await prisma.bookQualityReport.create({
-          data: reportData,
-        });
-      }
+      await prisma.bookQualityReport.upsert({where:{bookId},create:reportData,update:reportData});
 
       return {
         bookId,

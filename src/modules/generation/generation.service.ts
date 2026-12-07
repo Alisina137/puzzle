@@ -1,369 +1,154 @@
+import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { withOwnedBookLock } from "@/modules/book/book-lock";
+import { isCompleteBook, validateWordSearch } from "@/lib/book-integrity";
 import { WordSelectionService } from "@/modules/theme/word-selection.service";
 import { GridGenerator } from "@/modules/puzzle/grid-generator";
 import { WordPlacer } from "@/modules/puzzle/word-placer";
 import { PuzzleValidator } from "@/modules/puzzle/puzzle-validator";
-import { DuplicateDetector } from "@/modules/puzzle/duplicate-detector";
 import { SolutionGenerator } from "@/modules/puzzle/solution-generator";
-import { Prisma } from "@prisma/client";
 import { DifficultyScorer } from "@/modules/puzzle";
 import { QualityReportService } from "@/modules/quality";
+import { type Prisma, type Book } from "@prisma/client";
 
 export interface GenerationResult {
-  bookId: string;
-  totalPuzzles: number;
-  generatedPuzzles: number;
-  failedPuzzles: number;
-  totalAttempts: number;
-  errors: string[];
-  warnings: string[];
-  regeneratedPuzzles: number;
+  bookId: string; totalPuzzles: number; generatedPuzzles: number; failedPuzzles: number;
+  totalAttempts: number; errors: string[]; warnings: string[]; regeneratedPuzzles: number;
+}
+
+function settings(book: Book) {
+  const raw = (book.generationSettings && typeof book.generationSettings === "object" && !Array.isArray(book.generationSettings) ? book.generationSettings : {}) as Record<string, unknown>;
+  const difficulty = (book.difficultyLevel || "Medium").toLowerCase();
+  const level = difficulty === "easy" ? "easy" : difficulty === "hard" || difficulty === "expert" ? "hard" : "medium";
+  const number = (key:string, fallback:number, min:number,max:number) => typeof raw[key] === "number" && Number.isInteger(raw[key]) ? Math.min(max,Math.max(min,raw[key] as number)) : fallback;
+  const size = number("gridSize",level==="easy"?10:level==="hard"?15:12,5,25);
+  const min = number("minWordLength",3,2,size);
+  return { level:level as "easy"|"medium"|"hard", size, count:number("wordsPerPuzzle",12,3,30), min, max:number("maxWordLength",size,min,size),
+    allowReverse: raw.allowReverse !== false, directions:number("directions",8,2,8),
+    overlap: (raw.overlap==="low"||raw.overlap==="high"?raw.overlap:"medium") as "low"|"medium"|"high",
+    vocabularyLevel:(raw.vocabularyLevel==="simple"||raw.vocabularyLevel==="intermediate"||raw.vocabularyLevel==="advanced"?raw.vocabularyLevel:"common") as "simple"|"common"|"intermediate"|"advanced"};
+}
+
+function hashGrid(data: unknown): string {
+  const p=data as {grid?:unknown}|null;
+  return createHash("sha256").update(JSON.stringify(p?.grid ?? null)).digest("hex");
+}
+
+function createCandidate(book: Book, seen: Set<string>) {
+  const config = settings(book);
+  const words = [...new Set(WordSelectionService.selectWords({theme:book.theme,count:config.count,difficulty:config.level,minWordLength:config.min,maxWordLength:config.max}).words)]
+    .filter(word=>/^[A-Z]{2,25}$/.test(word));
+  if (words.length !== config.count) throw new Error("Not enough eligible words for the selected theme and settings");
+  const placement = WordPlacer.placeWords(GridGenerator.createEmptyGrid(config.size,config.size),words,{maxAttempts:10,allowBackwards:config.allowReverse,maxDirections:config.directions});
+  if (placement.failedWords.length) return null;
+  const validation = PuzzleValidator.validatePuzzle(placement.grid,words,placement.placedWords);
+  if (!validation.valid) return null;
+  const solution = SolutionGenerator.generateSolution(placement.grid,placement.placedWords);
+  if (!SolutionGenerator.verifySolution(solution,placement.grid,words).valid) return null;
+  const data = {grid:placement.grid,words,placedWords:placement.placedWords,size:config.size};
+  const answer = {grid:solution.grid,words:solution.words};
+  if (validateWordSearch(data,answer).length) return null;
+  const fingerprint=hashGrid(data);
+  if(seen.has(fingerprint))return null;
+  const difficultyScore=DifficultyScorer.calculateScore({gridSize:config.size,wordCount:words.length,minWordLength:Math.min(...words.map(w=>w.length)),maxWordLength:Math.max(...words.map(w=>w.length)),directions:new Set(placement.placedWords.map(w=>w.direction.name)).size,allowReverse:placement.placedWords.some(w=>w.direction.dr<0||w.direction.dc<0),overlap:config.overlap,vocabularyLevel:config.vocabularyLevel});
+  return {data,answer,fingerprint,qualityScore:validation.score,difficultyScore};
+}
+type Candidate=NonNullable<ReturnType<typeof createCandidate>>;
+
+async function saveCandidate(tx:Prisma.TransactionClient,bookId:string,candidate:Candidate,position:number,replaceId?:string) {
+  const data=candidate.data as unknown as Prisma.InputJsonValue;
+  const answer=candidate.answer as unknown as Prisma.InputJsonValue;
+  const puzzle=await tx.puzzle.create({data:{type:"wordsearch",data,difficulty:candidate.difficultyScore.label.toLowerCase(),difficultyScore:candidate.difficultyScore.score,difficultyLabel:candidate.difficultyScore.label,qualityMetrics:candidate.difficultyScore.breakdown,qualityScore:candidate.qualityScore,fingerprint:candidate.fingerprint,validationStatus:"valid"}});
+  const version=await tx.puzzleVersion.create({data:{puzzleId:puzzle.id,versionNumber:1,data,isActive:true}});
+  const link=replaceId
+    ? await tx.bookPuzzle.update({where:{id:replaceId},data:{puzzleId:puzzle.id,puzzleVersionId:version.id}})
+    : await tx.bookPuzzle.create({data:{bookId,puzzleId:puzzle.id,puzzleVersionId:version.id,position,displayNumber:position+1}});
+  await tx.solution.upsert({where:{bookPuzzleId:link.id},create:{bookPuzzleId:link.id,data:answer,validatedAt:new Date(),isValid:true},update:{data:answer,validatedAt:new Date(),isValid:true}});
+  return link;
+}
+
+async function assess(tx:Prisma.TransactionClient,bookId:string){
+  const links=await tx.bookPuzzle.findMany({where:{bookId},include:{puzzle:true,puzzleVersion:true,solution:true}});
+  const invalid=links.filter(link=>link.puzzle.type!=="wordsearch"||link.puzzleVersion.puzzleId!==link.puzzleId||link.solution?.isValid===false||validateWordSearch(link.puzzleVersion.data,link.solution?.data).length>0).length;
+  const unique=new Set(links.map(link=>hashGrid(link.puzzleVersion.data))).size;
+  const mean=links.length?links.reduce((sum,link)=>sum+Number(link.puzzle.qualityScore??0),0)/links.length:0;
+  return {count:links.length,invalid:invalid+(links.length-unique),mean};
 }
 
 export class GenerationService {
-  /**
-   * Generate puzzles for a book
-   */
-  static async generateBook(bookId: string): Promise<GenerationResult> {
-    const result: GenerationResult = {
-      bookId,
-      totalPuzzles: 0,
-      generatedPuzzles: 0,
-      failedPuzzles: 0,
-      totalAttempts: 0,
-      errors: [],
-      warnings: [],
-      regeneratedPuzzles: 0,
-    };
-
-    try {
-      // Get book details
-      const book = await prisma.book.findUnique({
-        where: { id: bookId },
-      });
-
-      if (!book) {
-        throw new Error("Book not found");
-      }
-
-      // Update book status to generating
-      await prisma.book.update({
-        where: { id: bookId },
-        data: { status: "generating" },
-      });
-
-      result.totalPuzzles = book.puzzleCount;
-
-      // Get theme words
-      let wordResult;
-      try {
-        wordResult = WordSelectionService.selectWords({
-          theme: book.theme,
-          count: 12,
-          difficulty: "medium",
+  static async generateBook(bookId:string,userId:string):Promise<GenerationResult> {
+    const result:GenerationResult={bookId,totalPuzzles:0,generatedPuzzles:0,failedPuzzles:0,totalAttempts:0,errors:[],warnings:[],regeneratedPuzzles:0};
+    const book=await withOwnedBookLock(bookId,userId,async tx=>{
+      const current=await tx.book.findUniqueOrThrow({where:{id:bookId}});
+      if (["ready","exported","exporting"].includes(current.status)) return current;
+      return tx.book.update({where:{id:bookId},data:{status:"generating"}});
+    });
+    result.totalPuzzles=book.puzzleCount;
+    const initial=await prisma.bookPuzzle.findMany({where:{bookId},include:{puzzleVersion:true}});
+    result.generatedPuzzles=initial.length;
+    if (["ready","exported","exporting"].includes(book.status)) return result;
+    const seen=new Set(initial.map(p=>hashGrid(p.puzzleVersion.data)));
+    for(let i=initial.length;i<book.puzzleCount;i++){
+      let added=false, stopped=false;
+      for(let attempt=0;attempt<12;attempt++){
+        result.totalAttempts++;
+        const candidate=createCandidate(book,seen);
+        if(!candidate){result.regeneratedPuzzles++;continue;}
+        if(!DifficultyScorer.meetsTarget(candidate.difficultyScore.score,book.difficultyLevel||"Medium")&&attempt<11){result.regeneratedPuzzles++;continue;}
+        const saved=await withOwnedBookLock(bookId,userId,async tx=>{
+          const current=await tx.book.findUniqueOrThrow({where:{id:bookId}});
+          if(current.status!=="generating")return "stopped";
+          const links=await tx.bookPuzzle.findMany({where:{bookId},include:{puzzleVersion:true},orderBy:{position:"desc"}});
+          if(links.length>=current.puzzleCount)return "full";
+          if(links.some(link=>hashGrid(link.puzzleVersion.data)===candidate.fingerprint))return "duplicate";
+          await saveCandidate(tx,bookId,candidate,links.length?links[0].position+1:0);
+          return "saved";
         });
-      } catch (error: any) {
-        result.errors.push("Failed to select words: " + error.message);
-        await prisma.book.update({
-          where: { id: bookId },
-          data: { status: "failed" },
-        });
-        return result;
+        if(saved==="stopped"||saved==="full"){stopped=true;break;}
+        if(saved==="duplicate"){seen.add(candidate.fingerprint);continue;}
+        seen.add(candidate.fingerprint);
+        if(!DifficultyScorer.meetsTarget(candidate.difficultyScore.score,book.difficultyLevel||"Medium"))result.warnings.push("Generated puzzle has a verified solution but differs from the requested difficulty score");
+        added=true;break;
       }
-
-      const words = wordResult.words;
-      const allFingerprints: any[] = [];
-      const targetDifficulty = book.difficultyLevel || "Medium";
-
-      // Generate each puzzle
-      for (let i = 0; i < book.puzzleCount; i++) {
-        let puzzleGenerated = false;
-        let attempts = 0;
-        const maxRegenerationAttempts = 5;
-
-        while (!puzzleGenerated && attempts < maxRegenerationAttempts) {
-          attempts++;
-          try {
-            // Generate grid
-            const gridResult = GridGenerator.generate({ difficulty: "medium" });
-            const grid = gridResult.grid;
-
-            // Place words
-            const placement = WordPlacer.placeWords(grid, words, {
-              maxAttempts: 10,
-            });
-
-            result.totalAttempts += placement.attempts;
-
-            // Calculate difficulty score
-            const placedWords = placement.placedWords || [];
-            const difficultyFactors = {
-              gridSize: grid.length,
-              wordCount: placedWords.length,
-              minWordLength: Math.min(...words.map(w => w.length)),
-              maxWordLength: Math.max(...words.map(w => w.length)),
-              directions: this.getDirectionsCount(placedWords),
-              allowReverse: true,
-              overlap: "medium" as const,
-              vocabularyLevel: "common" as const,
-            };
-
-            const difficultyScore = DifficultyScorer.calculateScore(difficultyFactors);
-            console.log(`[Generation] Puzzle ${i + 1} attempt ${attempts}: ${difficultyScore.score} - ${difficultyScore.label}`);
-
-            // Check if puzzle meets target difficulty
-            const meetsTarget = DifficultyScorer.meetsTarget(
-              difficultyScore.score,
-              targetDifficulty
-            );
-
-            if (!meetsTarget && attempts < maxRegenerationAttempts) {
-              console.log(`[Generation] Puzzle ${i + 1} score ${difficultyScore.score} does not meet target ${targetDifficulty}, regenerating...`);
-              result.regeneratedPuzzles++;
-              continue; // Regenerate this puzzle
-            }
-
-            // Track failed words
-            if (placement.failedWords.length > 0) {
-              result.warnings.push(
-                "Puzzle " +
-                  (i + 1) +
-                  " failed words: " +
-                  placement.failedWords.join(", "),
-              );
-            }
-
-            // Validate puzzle
-            const validation = PuzzleValidator.validatePuzzle(
-              placement.grid,
-              words,
-              placement.placedWords,
-            );
-
-            if (!validation.valid) {
-              result.errors.push(
-                "Puzzle " +
-                  (i + 1) +
-                  " validation failed: " +
-                  validation.errors.join(", "),
-              );
-              result.failedPuzzles++;
-              break;
-            }
-
-            // Check for duplicates
-            const fingerprint = DuplicateDetector.createFingerprint(
-              placement.grid,
-              words,
-              placement.placedWords,
-            );
-
-            const duplicateCheck = DuplicateDetector.isDuplicate(
-              fingerprint,
-              allFingerprints,
-            );
-            if (duplicateCheck && duplicateCheck.isDuplicate) {
-              result.warnings.push(
-                "Puzzle " +
-                  (i + 1) +
-                  " appears to be a duplicate (score: " +
-                  (duplicateCheck.score * 100).toFixed(1) +
-                  "%)",
-              );
-              // Allow duplicates but warn (for now)
-            }
-            allFingerprints.push(fingerprint);
-
-            // Generate solution
-            const solution = SolutionGenerator.generateSolution(
-              placement.grid,
-              placement.placedWords,
-            );
-            const verification = SolutionGenerator.verifySolution(
-              solution,
-              placement.grid,
-              words,
-            );
-
-            if (!verification.valid) {
-              result.errors.push(
-                "Puzzle " +
-                  (i + 1) +
-                  " solution verification failed: " +
-                  verification.errors.join(", "),
-              );
-              result.failedPuzzles++;
-              break;
-            }
-
-            // Save puzzle to database with difficulty score
-            await this.savePuzzle(
-              bookId,
-              placement,
-              words,
-              solution,
-              validation.score,
-              difficultyScore,
-            );
-
-            result.generatedPuzzles++;
-            puzzleGenerated = true;
-
-            // Log warning if puzzle doesn't meet target but was saved anyway (last attempt)
-            if (!meetsTarget) {
-              result.warnings.push(
-                `Puzzle ${i + 1} scored ${difficultyScore.score} (${difficultyScore.label}) but target was ${targetDifficulty}. Saved after ${attempts} attempts.`
-              );
-            }
-
-          } catch (error: any) {
-            if (attempts >= maxRegenerationAttempts) {
-              result.errors.push(
-                "Puzzle " + (i + 1) + " generation failed after " + maxRegenerationAttempts + " attempts: " + error.message,
-              );
-              result.failedPuzzles++;
-            }
-          }
-        }
-      }
-
-      // Update book status
-      let status = "ready";
-      if (result.failedPuzzles > 0 && result.generatedPuzzles === 0) {
-        status = "failed";
-      } else if (result.failedPuzzles > 0) {
-        status = "ready";
-      }
-
-      await prisma.book.update({
-        where: { id: bookId },
-        data: {
-          status: status,
-          qualityScore: this.calculateQualityScore(result),
-        },
-      });
-
-      // Generate quality report
-      try {
-        console.log("[Generation] Generating quality report for book:", bookId);
-        await QualityReportService.generateReport(bookId);
-        console.log("[Generation] Quality report generated successfully");
-      } catch (reportError) {
-        console.error("[Generation] Failed to generate quality report:", reportError);
-        // Don't fail the generation if report generation fails
-      }
-
-      console.log(`[Generation] Book generation complete. Generated: ${result.generatedPuzzles}/${result.totalPuzzles}, Failed: ${result.failedPuzzles}, Regenerated: ${result.regeneratedPuzzles}`);
-
-      return result;
-    } catch (error: any) {
-      result.errors.push("Generation failed: " + error.message);
-      await prisma.book.update({
-        where: { id: bookId },
-        data: { status: "failed" },
-      });
-      return result;
+      if(stopped)break;
+      if(!added)result.errors.push("Could not generate a unique valid puzzle after 12 attempts");
     }
+    await withOwnedBookLock(bookId,userId,async tx=>{
+      const current=await tx.book.findUniqueOrThrow({where:{id:bookId}});
+      const state=await assess(tx,bookId);
+      result.generatedPuzzles=state.count;
+      result.failedPuzzles=Math.max(Math.abs(current.puzzleCount-state.count),state.invalid);
+      if(current.status!=="generating")return;
+      const ready=isCompleteBook(current.puzzleCount,state.count,state.invalid);
+      await tx.book.update({where:{id:bookId},data:{status:ready?"ready":"failed",qualityScore:Math.round(state.mean*Math.min(1,state.count/Math.max(1,current.puzzleCount)))}});
+    });
+    try {await QualityReportService.generateReport(bookId);}catch{console.warn("[Generation] Quality report unavailable; book data preserved");}
+    return result;
   }
 
-  /**
-   * Save a puzzle to the database with difficulty score
-   */
-  private static async savePuzzle(
-    bookId: string,
-    placement: any,
-    words: string[],
-    solution: any,
-    qualityScore: number,
-    difficultyScore: any,
-  ): Promise<void> {
-    // Create puzzle with difficulty score
-    const puzzle = await prisma.puzzle.create({
-      data: {
-        type: "wordsearch",
-        data: {
-          grid: placement.grid,
-          words: words,
-          placedWords: placement.placedWords,
-          size: placement.grid.length,
-        },
-        difficulty: difficultyScore.label.toLowerCase(),
-        difficultyScore: difficultyScore.score,
-        difficultyLabel: difficultyScore.label,
-        qualityMetrics: difficultyScore.breakdown,
-        qualityScore: qualityScore,
-      },
+  static async regeneratePuzzle(bookId:string,puzzleId:string,userId:string) {
+    const book=await prisma.book.findFirst({where:{id:bookId,userId}});
+    if(!book)throw new Error("Book not found or unauthorized");
+    const links=await prisma.bookPuzzle.findMany({where:{bookId},include:{puzzleVersion:true}});
+    const target=links.find(link=>link.puzzleId===puzzleId||link.id===puzzleId);
+    if(!target)throw new Error("Puzzle not found in this book");
+    const seen=new Set(links.map(link=>hashGrid(link.puzzleVersion.data)));
+    let candidate:Candidate|null=null;
+    for(let i=0;i<12&&!candidate;i++)candidate=createCandidate(book,seen);
+    if(!candidate)throw new Error("Could not produce a unique valid replacement puzzle");
+    const replacement=candidate;
+    await withOwnedBookLock(bookId,userId,async tx=>{
+      const current=await tx.book.findUniqueOrThrow({where:{id:bookId}});
+      if(current.status==="generating"||current.status==="pending")throw new Error("Wait until book generation finishes");
+      const link=await tx.bookPuzzle.findFirst({where:{id:target.id,bookId,puzzleId:target.puzzleId,puzzleVersionId:target.puzzleVersionId}});
+      if(!link)throw new Error("Puzzle changed; refresh before retrying");
+      const others=await tx.bookPuzzle.findMany({where:{bookId},include:{puzzleVersion:true}});
+      if(others.some(p=>hashGrid(p.puzzleVersion.data)===replacement.fingerprint))throw new Error("Replacement is not unique; retry");
+      const newLink=await saveCandidate(tx,bookId,replacement,link.position,link.id);
+      await tx.regenerationRequest.create({data:{bookId,puzzleId:target.puzzleId,reason:"User requested regeneration",status:"completed",processedAt:new Date(),newPuzzleId:newLink.puzzleId}});
+      const state=await assess(tx,bookId);
+      await tx.book.update({where:{id:bookId},data:{status:isCompleteBook(current.puzzleCount,state.count,state.invalid)?"ready":"failed",qualityScore:Math.round(state.mean)}});
     });
-
-    // Create puzzle version
-    const puzzleVersion = await prisma.puzzleVersion.create({
-      data: {
-        puzzleId: puzzle.id,
-        versionNumber: 1,
-        data: puzzle.data === null ? Prisma.JsonNull : puzzle.data,
-        isActive: true,
-      },
-    });
-
-    // Get current position
-    const existingCount = await prisma.bookPuzzle.count({
-      where: { bookId },
-    });
-
-    // Create book-puzzle relationship
-    const bookPuzzle = await prisma.bookPuzzle.create({
-      data: {
-        bookId,
-        puzzleId: puzzle.id,
-        puzzleVersionId: puzzleVersion.id,
-        position: existingCount,
-        displayNumber: existingCount + 1,
-      },
-    });
-
-    // Create solution
-    await prisma.solution.create({
-      data: {
-        bookPuzzleId: bookPuzzle.id,
-        data: {
-          grid: solution.grid,
-          words: solution.words,
-        },
-        validatedAt: new Date(),
-        isValid: true,
-      },
-    });
-  }
-
-  /**
-   * Calculate quality score for the book
-   */
-  private static calculateQualityScore(result: GenerationResult): number {
-    if (result.totalPuzzles === 0) return 0;
-
-    const successRate = result.generatedPuzzles / result.totalPuzzles;
-    const baseScore = successRate * 100;
-
-    // Deduct for errors
-    const errorPenalty = result.errors.length * 2;
-    const warningPenalty = result.warnings.length * 0.5;
-
-    return Math.max(
-      0,
-      Math.min(100, baseScore - errorPenalty - warningPenalty),
-    );
-  }
-
-  /**
-   * Count the number of directions used in placed words
-   */
-  private static getDirectionsCount(placedWords: any[]): number {
-    const directions = new Set<string>();
-    for (const word of placedWords) {
-      if (word.direction) {
-        directions.add(word.direction);
-      }
-    }
-    return directions.size;
+    try{await QualityReportService.generateReport(bookId);}catch{console.warn("[Generation] Quality report unavailable");}
   }
 }

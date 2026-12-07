@@ -68,7 +68,7 @@ async function getProgress(
     const message =
       error instanceof Error ? error.message : "Failed to get progress";
 
-    return apiResponse.internalError(message);
+    return apiResponse.internalError("Generation progress request failed; retry");
   }
 }
 
@@ -104,8 +104,8 @@ async function cancelGeneration(
       return apiResponse.notFound("No active generation job found");
     }
 
-    await prisma.book.update({
-      where: { id: bookId },
+    await prisma.book.updateMany({
+      where: { id: bookId, userId: session.user.id, status: { in: ['pending','generating'] } },
       data: { status: "failed" },
     });
 
@@ -114,7 +114,7 @@ async function cancelGeneration(
     const message =
       error instanceof Error ? error.message : "Failed to cancel generation";
 
-    return apiResponse.internalError(message);
+    return apiResponse.internalError("Generation progress request failed; retry");
   }
 }
 
