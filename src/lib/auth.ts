@@ -31,7 +31,7 @@ export const authOptions: NextAuthOptions = {
       },
 
       async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) {
+        if (!credentials?.email || !credentials?.password || credentials.email.length>254 || Buffer.byteLength(credentials.password,'utf8')>256) {
           return null;
         }
 

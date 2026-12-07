@@ -6,8 +6,8 @@ import { z } from "zod";
 
 const updateWordListSchema = z.object({
   name: z.string().min(1).max(100).optional(),
-  description: z.string().optional(),
-  words: z.array(z.string().min(1).max(50)).optional(),
+  description: z.string().max(500).optional(),
+  words: z.array(z.string().min(1).max(50)).min(1).max(1000).optional(),
   isPublic: z.boolean().optional(),
 });
 
@@ -68,7 +68,7 @@ export async function PUT(
       );
     }
 
-    const body = await request.json();
+    const body = await request.json().catch(()=>null);
     
     const validationResult = updateWordListSchema.safeParse(body);
     if (!validationResult.success) {
@@ -101,7 +101,7 @@ export async function PUT(
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : "Failed to update word list",
+        error: "Failed to update word list",
       },
       { status: 500 }
     );
@@ -142,7 +142,7 @@ export async function DELETE(
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : "Failed to delete word list",
+        error: "Failed to delete word list",
       },
       { status: 500 }
     );

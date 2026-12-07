@@ -1,3 +1,4 @@
+import {canManageSharedLibrary} from "@/lib/shared-library-access";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -6,7 +7,7 @@ import { z } from "zod";
 
 const updateCategorySchema = z.object({
   name: z.string().min(1).max(100).optional(),
-  description: z.string().optional(),
+  description: z.string().max(500).optional(),
   icon: z.string().max(50).optional(),
 });
 
@@ -57,8 +58,9 @@ export async function PUT(
         { status: 401 }
       );
     }
+    if(!canManageSharedLibrary(session.user.email))return NextResponse.json({success:false,error:"Shared library administration is not enabled for this account"},{status:403});
 
-    const body = await request.json();
+    const body = await request.json().catch(()=>null);
     
     const validationResult = updateCategorySchema.safeParse(body);
     if (!validationResult.success) {
@@ -91,7 +93,7 @@ export async function PUT(
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : "Failed to update category",
+        error: "Failed to update category",
       },
       { status: 500 }
     );
@@ -113,6 +115,7 @@ export async function DELETE(
         { status: 401 }
       );
     }
+    if(!canManageSharedLibrary(session.user.email))return NextResponse.json({success:false,error:"Shared library administration is not enabled for this account"},{status:403});
 
     const result = await ThemeCategoryService.deleteCategory(params.id);
     
@@ -132,7 +135,7 @@ export async function DELETE(
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : "Failed to delete category",
+        error: "Failed to delete category",
       },
       { status: 500 }
     );

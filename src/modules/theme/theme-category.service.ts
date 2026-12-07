@@ -41,6 +41,7 @@ export class ThemeCategoryService {
       const categories = await prisma.themeCategory.findMany({
         include: {
           themes: {
+            where:{isPublic:true},
             select: {
               id: true,
               name: true,
@@ -69,6 +70,7 @@ export class ThemeCategoryService {
         where: { id },
         include: {
           themes: {
+            where:{isPublic:true},
             include: {
               words: true,
             },
@@ -130,6 +132,7 @@ export class ThemeCategoryService {
       const categories = await prisma.themeCategory.findMany({
         include: {
           themes: {
+            where:{isPublic:true},
             select: {
               id: true,
             },

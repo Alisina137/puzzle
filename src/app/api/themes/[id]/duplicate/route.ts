@@ -1,3 +1,4 @@
+import {canManageSharedLibrary} from "@/lib/shared-library-access";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -23,8 +24,9 @@ export async function POST(
         { status: 401 }
       );
     }
+    if(!canManageSharedLibrary(session.user.email))return NextResponse.json({success:false,error:"Shared library administration is not enabled for this account"},{status:403});
 
-    const body = await request.json();
+    const body = await request.json().catch(()=>null);
 
     const validationResult = duplicateThemeSchema.safeParse(body);
 

@@ -1,3 +1,4 @@
+import {canManageSharedLibrary} from "@/lib/shared-library-access";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -6,7 +7,7 @@ import { z } from "zod";
 
 const createCategorySchema = z.object({
   name: z.string().min(1).max(100),
-  description: z.string().optional(),
+  description: z.string().max(500).optional(),
   icon: z.string().max(50).optional(),
 });
 
@@ -40,8 +41,9 @@ export async function POST(request: NextRequest) {
         { status: 401 }
       );
     }
+    if(!canManageSharedLibrary(session.user.email))return NextResponse.json({success:false,error:"Shared library administration is not enabled for this account"},{status:403});
 
-    const body = await request.json();
+    const body = await request.json().catch(()=>null);
     
     const validationResult = createCategorySchema.safeParse(body);
     if (!validationResult.success) {
@@ -67,7 +69,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : "Failed to create category",
+        error: "Failed to create category",
       },
       { status: 500 }
     );

@@ -1,3 +1,4 @@
+import {safeErrorCode} from "./read-retry";
 import { NextRequest, NextResponse } from "next/server";
 import { apiResponse } from "./api-response";
 import { Prisma } from "@prisma/client";
@@ -13,7 +14,7 @@ export type ApiHandler<
 ) => Promise<T>;
 
 export function handleApiError(error: unknown): NextResponse {
-  console.error("API Error:", error);
+  console.error("API Error:",safeErrorCode(error));
 
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
     switch (error.code) {
@@ -39,7 +40,7 @@ export function handleApiError(error: unknown): NextResponse {
   }
 
   if (error instanceof Error) {
-    return apiResponse.internalError(error.message);
+    return apiResponse.internalError('Unexpected request failure; retry.');
   }
 
   return apiResponse.internalError("An unexpected error occurred");

@@ -66,7 +66,7 @@ export class WordListService {
       return wordLists;
     } catch (error) {
       console.error("[WordListService] Error fetching user word lists:", error);
-      return [];
+      throw error;
     }
   }
 
@@ -104,7 +104,7 @@ export class WordListService {
       });
 
       if (!existing || existing.userId !== userId) {
-        throw new Error("Word list not found or unauthorized");
+        return null;
       }
 
       const wordList = await prisma.customWordList.update({

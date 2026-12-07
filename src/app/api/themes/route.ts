@@ -1,19 +1,26 @@
+import {getServerSession} from "next-auth";
+import {authOptions} from "@/lib/auth";
+import {canManageSharedLibrary} from "@/lib/shared-library-access";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
   try {
+    const session=await getServerSession(authOptions);
+    const admin=canManageSharedLibrary(session?.user?.email);
     const url = new URL(request.url);
-    const search = url.searchParams.get("search") || "";
+    const search = (url.searchParams.get("search") || "").slice(0,100);
     const categoryId = url.searchParams.get("categoryId");
     const difficulty = url.searchParams.get("difficulty");
     const isPublic = url.searchParams.get("isPublic");
-    const limit = parseInt(url.searchParams.get("limit") || "50");
-    const offset = parseInt(url.searchParams.get("offset") || "0");
+    const rawLimit=Number(url.searchParams.get("limit")||50);
+    const limit=Number.isInteger(rawLimit)?Math.max(1,Math.min(100,rawLimit)):50;
+    const rawOffset=Number(url.searchParams.get("offset")||0);
+    const offset=Number.isInteger(rawOffset)?Math.max(0,Math.min(10000,rawOffset)):0;
 
     // Build where clause
-    const where: Prisma.ThemeWhereInput = {};
+    const where: Prisma.ThemeWhereInput = admin ? {} : {isPublic:true};
 
     if (search) {
       where.OR = [
@@ -37,7 +44,7 @@ export async function GET(request: NextRequest) {
       where.difficulty = difficulty;
     }
 
-    if (isPublic !== null) {
+    if (admin && isPublic !== null) {
       where.isPublic = isPublic === "true";
     }
 

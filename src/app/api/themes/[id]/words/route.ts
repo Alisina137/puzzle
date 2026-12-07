@@ -1,3 +1,4 @@
+import {canManageSharedLibrary} from "@/lib/shared-library-access";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -5,11 +6,11 @@ import { ThemeService } from "@/modules/theme";
 import { z } from "zod";
 
 const addWordsSchema = z.object({
-  words: z.array(z.string().min(1).max(50)),
+  words: z.array(z.string().min(1).max(50)).min(1).max(500),
 });
 
 const removeWordsSchema = z.object({
-  wordIds: z.array(z.string().min(1)),
+  wordIds: z.array(z.string().min(1)).min(1).max(500),
 });
 
 export async function POST(
@@ -27,8 +28,9 @@ export async function POST(
         { status: 401 }
       );
     }
+    if(!canManageSharedLibrary(session.user.email))return NextResponse.json({success:false,error:"Shared library administration is not enabled for this account"},{status:403});
 
-    const body = await request.json();
+    const body = await request.json().catch(()=>null);
     
     const validationResult = addWordsSchema.safeParse(body);
     if (!validationResult.success) {
@@ -64,7 +66,7 @@ export async function POST(
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : "Failed to add words",
+        error: "Failed to add words",
       },
       { status: 500 }
     );
@@ -86,8 +88,9 @@ export async function DELETE(
         { status: 401 }
       );
     }
+    if(!canManageSharedLibrary(session.user.email))return NextResponse.json({success:false,error:"Shared library administration is not enabled for this account"},{status:403});
 
-    const body = await request.json();
+    const body = await request.json().catch(()=>null);
     
     const validationResult = removeWordsSchema.safeParse(body);
     if (!validationResult.success) {
@@ -123,7 +126,7 @@ export async function DELETE(
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : "Failed to remove words",
+        error: "Failed to remove words",
       },
       { status: 500 }
     );

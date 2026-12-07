@@ -33,7 +33,7 @@ export async function testRedisConnection(): Promise<boolean> {
     console.log("? Redis connection is healthy");
     return true;
   } catch (error) {
-    console.error("? Redis connection failed:", error);
+    console.error("Redis REST connection failed");
     return false;
   }
 }
@@ -41,8 +41,6 @@ export async function testRedisConnection(): Promise<boolean> {
 // Check if Redis is configured
 export function isRedisConfigured(): boolean {
   return (
-    !!process.env.REDIS_URL ||
-    (!!process.env.UPSTASH_REDIS_REST_URL &&
-      !!process.env.UPSTASH_REDIS_REST_TOKEN)
+    !!process.env.REDIS_URL
   );
 }
