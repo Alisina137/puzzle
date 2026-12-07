@@ -1,19 +1,28 @@
-name: Dependency inventory
+name: Dependency migration preparation
 on:
   push:
     branches: [stabilization-s07-s10]
 permissions:
-  contents: read
+  contents: write
 jobs:
-  audit:
+  prepare:
+    if: github.ref == 'refs/heads/stabilization-s07-s10' && contains(github.event.head_commit.message, '[prepare-upgrade]')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Audit resolved dependencies
+      - name: Resolve migration on candidate branch only
         run: |
+          node scripts/prepare-stabilization-upgrade.mjs
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           npm audit --json > /tmp/puzzle-audit.json || true
-          node -e 'const a=require("/tmp/puzzle-audit.json"); console.log(JSON.stringify(a,null,2)); if(a.error) process.exit(1)'
+          node -e 'const a=require("/tmp/puzzle-audit.json"); console.log(JSON.stringify({metadata:a.metadata,vulnerabilities:Object.values(a.vulnerabilities||{}).map(v=>({name:v.name,range:v.range,fix:v.fixAvailable,severity:v.severity}))},null,2)); if(a.error) process.exit(1)'
+          git diff --stat
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json src next.config.js tsconfig.json
+          git commit -m "Resolve patched dependency versions and migrate async route parameters"
+          git push origin HEAD:refs/heads/stabilization-s07-s10
