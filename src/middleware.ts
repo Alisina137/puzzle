@@ -15,5 +15,5 @@ export default withAuth(
 );
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/books/:path*", "/settings/:path*"],
+  matcher: ["/dashboard/:path*", "/books/:path*", "/settings/:path*", "/help/:path*"],
 };

@@ -1,85 +1,27 @@
-'use client';
+"use client";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useAuth } from "@/hooks/useAuth";
+import { signOut } from "next-auth/react";
+import { Menu, HelpCircle, LogOut } from "lucide-react";
+import { useState } from "react";
 
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useAuth } from '@/hooks/useAuth';
-import { signOut } from 'next-auth/react';
-import { useState } from 'react';
-import { Menu, X, LogOut } from 'lucide-react';
-
-interface HeaderProps {
-  onMenuClick?: () => void;
-}
-
-export function Header({ onMenuClick }: HeaderProps) {
-  const { user, isAuthenticated } = useAuth();
-  const router = useRouter();
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-
-  const handleLogout = async () => {
-    await signOut({ redirect: false });
-    router.push('/login');
-    router.refresh();
-  };
-
-  return (
-    <header className="bg-white border-b border-gray-200 sticky top-0 z-40">
-      <div className="px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between items-center h-16">
-          {/* Left side - Menu button + Logo */}
-          <div className="flex items-center gap-4">
-            {isAuthenticated && (
-              <button
-                onClick={onMenuClick}
-                className="md:hidden p-2 rounded-lg hover:bg-gray-100 transition-colors"
-              >
-                <Menu size={24} />
-              </button>
-            )}
-            <Link href={isAuthenticated ? '/dashboard' : '/'} className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
-                <span className="text-white font-bold text-sm">PB</span>
-              </div>
-              <span className="text-xl font-bold text-gray-800 hidden sm:block">
-                Puzzle Book
-              </span>
-            </Link>
-          </div>
-
-          {/* Right side - User menu */}
-          <div className="flex items-center gap-4">
-            {isAuthenticated ? (
-              <div className="flex items-center gap-3">
-                <span className="text-sm text-gray-700 hidden sm:block">
-                  {user?.name || user?.email}
-                </span>
-                <button
-                  onClick={handleLogout}
-                  className="flex items-center gap-2 px-3 py-2 text-sm text-gray-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                >
-                  <LogOut size={18} />
-                  <span className="hidden sm:inline">Logout</span>
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-3">
-                <Link
-                  href="/login"
-                  className="text-sm text-gray-600 hover:text-blue-600 transition-colors"
-                >
-                  Login
-                </Link>
-                <Link
-                  href="/register"
-                  className="px-4 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 transition-colors"
-                >
-                  Sign Up
-                </Link>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    </header>
-  );
+export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
+  const pathname = usePathname();
+  const { user } = useAuth();
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState(false);
+  const title = pathname === "/dashboard" ? "Dashboard" : pathname === "/books/new" ? "New book" : pathname?.startsWith("/books") ? "My Books" : pathname === "/settings" ? "Settings" : "Help";
+  return <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 sm:px-5">
+    <div className="flex min-w-0 items-center gap-2">
+      <button type="button" aria-label="Open navigation" onClick={onMenuClick} className="studio-icon-button xl:hidden"><Menu size={22}/></button>
+      <Link href="/dashboard" className="hidden text-sm text-slate-600 sm:inline">Workspace</Link><span className="hidden text-slate-400 sm:inline" aria-hidden="true">/</span><span className="truncate text-sm font-semibold text-slate-900">{title}</span>
+    </div>
+    <div className="flex shrink-0 items-center gap-1 sm:gap-3">
+      <Link href="/help" aria-label="Help" className="studio-icon-button"><HelpCircle size={20}/></Link>
+      <Link href="/settings" className="hidden max-w-40 truncate text-sm text-slate-700 sm:block" title={user?.name || user?.email || "Settings"}>{user?.name || user?.email || "Settings"}</Link>
+      <button type="button" disabled={busy} aria-label="Sign out" className="studio-icon-button" onClick={async()=>{setBusy(true);setError(false);try{await signOut({callbackUrl:"/login"});}catch{setBusy(false);setError(true);}}}><LogOut size={20}/></button>
+      {error && <span role="alert" className="text-xs text-red-700">Sign-out failed. Retry.</span>}
+    </div>
+  </header>;
 }

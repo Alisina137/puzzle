@@ -1,0 +1,9 @@
+import Link from "next/link";
+import { DashboardLayout } from "@/components/layout/DashboardLayout";
+const sections=[
+  {title:"Getting started",body:"Create a book, choose a theme and difficulty, set the puzzle count, wait for generation, then open the book to review and export.",href:"/books/new",label:"Create a book"},
+  {title:"Puzzle rules",body:"Word Search puzzles hide listed words in a letter grid. The selected settings determine word length, grid size and allowed directions. Compare each puzzle with its solution before exporting.",href:"/books",label:"Open your books"},
+  {title:"Export guide",body:"Review puzzle numbering, solutions and page previews before downloading a PDF. Use the existing preflight check. Confirm your selected paper size and content rights before selling or printing a file.",href:"/books",label:"Review books"},
+  {title:"Troubleshooting",body:"If generation stalls, check that the worker is running and Redis is reachable. If a book is incomplete, inspect its generation status before retrying. For sign-in problems, use your existing account credentials; automated password recovery is not currently available.",href:"/settings",label:"Open settings"},
+];
+export default function HelpPage(){return <DashboardLayout><div className="mx-auto max-w-3xl space-y-5"><div><h1 className="text-[28px] font-semibold">Help</h1><p className="text-sm text-slate-600">Guides for the current Word Search workflow.</p></div>{sections.map(section=><details key={section.title} className="studio-panel" open={section.title==="Getting started"}><summary className="cursor-pointer font-semibold">{section.title}</summary><p className="my-3 text-sm leading-6 text-slate-700">{section.body}</p><Link href={section.href} className="text-sm font-semibold text-indigo-700">{section.label}</Link></details>)}</div></DashboardLayout>;}
