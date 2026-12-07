@@ -1,11 +1,12 @@
 import fs from "node:fs";
 import {execFileSync} from "node:child_process";
 const p=JSON.parse(fs.readFileSync("package.json","utf8"));
-Object.assign(p.dependencies,{next:"16.5.1",react:"^19.2.0","react-dom":"^19.2.0","next-auth":"^4.24.10","@hookform/resolvers":"^5.2.0",zod:"4.6.7",uuid:"^11.1.1"});
+Object.assign(p.dependencies,{next:"16.5.1",react:"^19.2.0","react-dom":"^19.2.0","next-auth":"^4.24.10","@hookform/resolvers":"^5.2.0",zod:"4.6.7",uuid:"^11.1.1","lucide-react":"^0.468.0"});
 Object.assign(p.devDependencies,{"@types/react":"^19.2.0","@types/react-dom":"^19.2.0","@types/uuid":"^9.0.8",postcss:"^8.5.23",vitest:"^4.1.12","@vitest/ui":"^4.1.12"});
 delete p.dependencies["@auth/prisma-adapter"];
 delete p.devDependencies["@types/iconv-lite"];
 delete p.devDependencies["@types/dotenv"];
+delete p.devDependencies["@types/uuid"];
 p.overrides={...p.overrides,postcss:"$postcss","postcss-selector-parser":"^6.1.5","shell-quote":"^1.11.0","source-map-js":"^1.2.2",undici:"^7.30.1",uuid:"$uuid",vite:"^8.2.4"};
 p.scripts.dev="next dev --webpack";
 p.scripts.build="prisma generate && next build --webpack";
