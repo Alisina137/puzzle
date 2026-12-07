@@ -38,6 +38,7 @@ interface BookPreviewProps {
   book: BookPreviewData;
   className?: string;
   onExport?: () => void;
+  exporting?: boolean;
   onPrint?: () => void;
 }
 
@@ -45,6 +46,7 @@ export function BookPreview({
   book,
   className,
   onExport,
+  exporting = false,
   onPrint,
 }: BookPreviewProps) {
   const [currentPage, setCurrentPage] = useState(0);
@@ -193,10 +195,12 @@ export function BookPreview({
           {onExport && (
             <button
               onClick={onExport}
+              disabled={exporting}
+              aria-busy={exporting}
               className="px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center gap-1"
             >
               <Download size={16} />
-              Export
+              {exporting ? "Exporting…" : "Export"}
             </button>
           )}
         </div>

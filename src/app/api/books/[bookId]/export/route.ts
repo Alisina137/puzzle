@@ -1,3 +1,4 @@
+import { pdfDisposition } from "@/lib/pdf-disposition";
 import { NextRequest } from "next/server";
 import { PDFGenerator } from "@/modules/pdf/pdf-generator";
 import { getServerSession } from "next-auth";
@@ -53,8 +54,8 @@ export async function POST(
       status: 200,
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition":
-          'attachment; filename="' + book.title.replace(/ /g, "_") + '.pdf"',
+        "Content-Disposition": pdfDisposition(book.title),
+        "Cache-Control": "private, no-store",
         "Content-Length": result.buffer.length.toString(),
       },
     });

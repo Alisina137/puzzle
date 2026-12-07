@@ -34,6 +34,7 @@ export default function BookPreviewPage() {
   const bookId = params.bookId as string;
 
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [book, setBook] = useState<BookPreviewData | null>(null);
 
   useEffect(() => {
@@ -61,8 +62,36 @@ export default function BookPreviewPage() {
     }
   }, [bookId]);
 
-  const handleExport = () => {
-    toast.info("Export functionality coming soon!");
+  const handleExport = async () => {
+    if (!book || exporting) return;
+    setExporting(true);
+    const notice = toast.loading("Generating PDF…");
+    try {
+      const response = await fetch("/api/books/" + encodeURIComponent(bookId) + "/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pageSize: "A4", includeSolutions: true, solutionPlacement: "back" }),
+      });
+      if (!response.ok) {
+        const problem = await response.json().catch(() => null);
+        throw new Error(problem?.error || "Failed to export PDF");
+      }
+      if (!response.headers.get("content-type")?.includes("application/pdf")) throw new Error("Server did not return a PDF");
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = (book.title.trim() || "puzzle_book") + ".pdf";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      toast.success("PDF downloaded", { id: notice });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to export PDF", { id: notice });
+    } finally {
+      setExporting(false);
+    }
   };
 
   const handlePrint = () => {
@@ -119,13 +148,14 @@ export default function BookPreviewPage() {
           <BookPreview
             book={book}
             onExport={handleExport}
+            exporting={exporting}
             onPrint={handlePrint}
           />
         </div>
 
         {/* Footer */}
         <div className="text-xs text-gray-400 text-right">
-          Preview mode � {book.puzzleCount} puzzles
+          Preview mode · {book.puzzleCount} puzzles
         </div>
       </div>
     </DashboardLayout>

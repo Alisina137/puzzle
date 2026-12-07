@@ -1,3 +1,4 @@
+import { pdfDisposition } from "@/lib/pdf-disposition";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
@@ -47,11 +48,14 @@ export async function GET(
 
     // Get file path
     const storageDir = path.join(process.cwd(), "storage", "exports");
+    if (!fs.existsSync(storageDir)) {
+      return Response.json({ error: "Export file is not on this computer. Open the book and export it again." }, { status: 404 });
+    }
     const files = fs.readdirSync(storageDir);
-    const file = files.find((f) => f.includes(exportId));
+    const file = files.find((f) => f.endsWith("_" + exportId + ".pdf"));
 
     if (!file) {
-      return Response.json({ error: "Export file not found" }, { status: 404 });
+      return Response.json({ error: "Export file is not on this computer. Open the book and export it again." }, { status: 404 });
     }
 
     const filepath = path.join(storageDir, file);
@@ -62,10 +66,8 @@ export async function GET(
       status: 200,
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition":
-          'attachment; filename="' +
-          exportRecord.book.title.replace(/ /g, "_") +
-          '.pdf"',
+        "Content-Disposition": pdfDisposition(exportRecord.book.title),
+        "Cache-Control": "private, no-store",
         "Content-Length": fileBuffer.length.toString(),
       },
     });
