@@ -30,3 +30,8 @@ export function isCompleteBook(expected:number,actual:number,invalid:number):boo
 export function exactPermutation(expected:string[],supplied:string[]):boolean {
   return expected.length===supplied.length && new Set(expected).size===expected.length && new Set(supplied).size===supplied.length && supplied.every(id=>expected.includes(id));
 }
+
+import {validateMaze,mazeIdentity,type MazePayload} from "./engines/maze";
+export function puzzleKind(value:unknown){return (value as {engine?:string})?.engine==="maze"?"maze":"wordsearch";}
+export function puzzleIdentity(value:unknown){try{return puzzleKind(value)==="maze"?mazeIdentity(value as MazePayload):JSON.stringify((value as {grid?:unknown})?.grid??null);}catch{return "invalid-maze";}}
+export function validatePuzzle(content:unknown,solution:unknown,type?:string):string[]{const kind=puzzleKind(content);if(type&&type!==kind)return ["Puzzle type does not match payload"];return kind==="maze"?validateMaze(content,solution):validateWordSearch(content,solution);}

@@ -1,6 +1,6 @@
 import {PrismaClient} from "@prisma/client";
 import {databaseUrl} from "../src/lib/database-url.ts";
-import {validateWordSearch} from "../src/lib/book-integrity.ts";
+import {validatePuzzle,puzzleIdentity} from "../src/lib/book-integrity.ts";
 import {safeErrorCode} from "../src/lib/read-retry.ts";
 const prisma=new PrismaClient({datasourceUrl:databaseUrl(process.env.DATABASE_URL)});
 try{
@@ -8,8 +8,8 @@ try{
   let mismatches=0,invalid=0,duplicates=0,total=0,incompleteProjects=0;
   for(const b of books){
     const actual=b.bookPuzzles.length;total+=actual;
-    const bad=b.bookPuzzles.filter(p=>p.puzzleVersion.puzzleId!==p.puzzleId||p.solution?.isValid===false||validateWordSearch(p.puzzleVersion.data,p.solution?.data).length>0).length;
-    const dup=actual-new Set(b.bookPuzzles.map(p=>JSON.stringify(p.puzzleVersion.data?.grid))).size;
+    const bad=b.bookPuzzles.filter(p=>p.puzzleVersion.puzzleId!==p.puzzleId||p.solution?.isValid===false||validatePuzzle(p.puzzleVersion.data,p.solution?.data).length>0).length;
+    const dup=actual-new Set(b.bookPuzzles.map(p=>puzzleIdentity(p.puzzleVersion.data))).size;
     const status=b.status==="archived"?(b.generationSettings?._studio?.previousStatus??"archived"):b.status;
     const expectedPartial=actual<b.puzzleCount&&["draft","pending","generating","failed","canceled","cancel-requested"].includes(status);
     if(expectedPartial)incompleteProjects++;

@@ -2,14 +2,14 @@ import {prisma} from "@/lib/prisma";
 import {withOwnedBookLock} from "./book-lock";
 import {ProjectConflict,ProjectMissing} from "./project.service";
 import {editableStatus} from "@/lib/project-contract";
-import {validateWordSearch,isCompleteBook} from "@/lib/book-integrity";
+import {validatePuzzle,puzzleIdentity,puzzleKind,isCompleteBook} from "@/lib/book-integrity";
 import {SolutionGenerator} from "@/modules/puzzle/solution-generator";
 import type {Prisma} from "@prisma/client";
 const json=(v:unknown)=>v as Prisma.InputJsonValue;
-const gridKey=(v:unknown)=>JSON.stringify((v as {grid?:unknown})?.grid);
+const gridKey=puzzleIdentity;
 function answerFor(value:unknown){
  const d=value as {grid:string[][];placedWords:Parameters<typeof SolutionGenerator.generateSolution>[1]};
- try{const snapshot=(value as {_studioAnswer?:unknown})._studioAnswer;if(snapshot)return validateWordSearch(value,snapshot).length?null:snapshot;const answer=SolutionGenerator.generateSolution(d.grid,d.placedWords);const safe={grid:answer.grid,words:answer.words};return validateWordSearch(value,safe).length?null:safe;}catch{return null;}
+ try{const snapshot=(value as {_studioAnswer?:unknown})._studioAnswer;if(snapshot)return validatePuzzle(value,snapshot).length?null:snapshot;const answer=SolutionGenerator.generateSolution(d.grid,d.placedWords);const safe={grid:answer.grid,words:answer.words};return validatePuzzle(value,safe).length?null:safe;}catch{return null;}
 }
 async function versionsFor(tx:Prisma.TransactionClient,bookId:string,linkId:string){
  const link=await tx.bookPuzzle.findFirst({where:{id:linkId,bookId},include:{puzzleVersion:true}});
@@ -35,7 +35,7 @@ export async function changeVersion(owner:string,bookId:string,linkId:string,inp
  const candidate=requests.find(r=>r.id===input.id&&r.status==="candidate"&&r.reason==="studio:"+linkId+":"+link.puzzleVersionId);
  if(input.action==="discard"){if(!candidate)throw new ProjectConflict("Candidate unavailable");await tx.regenerationRequest.update({where:{id:candidate.id},data:{status:"discarded",processedAt:new Date()}});return;}
  const version=input.action==="accept"&&candidate?.newPuzzleId?await tx.puzzleVersion.findFirst({where:{puzzleId:candidate.newPuzzleId},include:{puzzle:true},orderBy:{versionNumber:"desc"}}):input.action==="restore"?versions.find(v=>v.id===input.id):null;
- if(!version)throw new ProjectConflict("Version unavailable");
+ if(!version||puzzleKind(version.data)!==puzzleKind(link.puzzleVersion.data))throw new ProjectConflict("Version unavailable");
  if(version.id===link.puzzleVersionId)return;
  const answer=answerFor(version.data);if(!answer)throw new ProjectConflict("Historical answer cannot be verified; existing puzzle preserved");
  const others=await tx.bookPuzzle.findMany({where:{bookId,id:{not:linkId}},include:{puzzleVersion:true}});
@@ -46,7 +46,7 @@ export async function changeVersion(owner:string,bookId:string,linkId:string,inp
  if(candidate)await tx.regenerationRequest.update({where:{id:candidate.id},data:{status:"completed",processedAt:new Date()}});
  else await tx.regenerationRequest.create({data:{bookId,puzzleId:link.puzzleId,newPuzzleId:version.puzzleId,reason:"studio:"+linkId+":"+link.puzzleVersionId,status:"completed",processedAt:new Date()}});
  const all=await tx.bookPuzzle.findMany({where:{bookId},include:{puzzleVersion:true,solution:true}});
- const invalid=all.filter(p=>p.puzzleId!==p.puzzleVersion.puzzleId||p.solution?.isValid===false||validateWordSearch(p.puzzleVersion.data,p.solution?.data).length>0).length+all.length-new Set(all.map(p=>gridKey(p.puzzleVersion.data))).size;
+ const invalid=all.filter(p=>p.puzzleId!==p.puzzleVersion.puzzleId||p.solution?.isValid===false||validatePuzzle(p.puzzleVersion.data,p.solution?.data).length>0).length+all.length-new Set(all.map(p=>gridKey(p.puzzleVersion.data))).size;
  await tx.book.update({where:{id:bookId},data:{status:isCompleteBook(b.puzzleCount,all.length,invalid)?"ready":"failed"}});
  });
  const {QualityReportService}=await import("@/modules/quality/quality-report.service");await QualityReportService.generateReport(bookId).catch(()=>null);

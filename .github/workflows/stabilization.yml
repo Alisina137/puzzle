@@ -1,7 +1,7 @@
 name: Stabilization verification
 on:
   push:
-    branches: [main, stabilization-s02-s06, stabilization-s07-s10, stabilization-final-acceptance, stabilization-s10-r, phase-01-foundation-final, phase-02-project-workspace, phase-03-engine-library, phase-04-page-composer]
+    branches: [main, stabilization-s02-s06, stabilization-s07-s10, stabilization-final-acceptance, stabilization-s10-r, phase-01-foundation-final, phase-02-project-workspace, phase-03-engine-library, phase-04-page-composer, phase-05-maze]
   pull_request:
     branches: [main]
 permissions:

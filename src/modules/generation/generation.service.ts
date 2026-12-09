@@ -1,3 +1,4 @@
+import {generateMaze,type MazeSettings} from "@/lib/engines/maze";
 import {studioMetadata} from "@/lib/project-contract";
 import {engineFor} from "@/lib/engines/registry";
 import {generateWordSearch,subSeed,type WordSearchSettings,type Entry} from "@/lib/engines/word-search";
@@ -5,7 +6,7 @@ import { ownsGeneration } from "./job-lifecycle";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { withOwnedBookLock } from "@/modules/book/book-lock";
-import { isCompleteBook, validateWordSearch } from "@/lib/book-integrity";
+import { isCompleteBook, validatePuzzle,puzzleIdentity,puzzleKind } from "@/lib/book-integrity";
 import { WordSelectionService } from "@/modules/theme/word-selection.service";
 import { GridGenerator } from "@/modules/puzzle/grid-generator";
 import { WordPlacer } from "@/modules/puzzle/word-placer";
@@ -34,11 +35,12 @@ function settings(book: Book) {
 }
 
 function hashGrid(data: unknown): string {
-  const p=data as {grid?:unknown}|null;
-  return createHash("sha256").update(JSON.stringify(p?.grid ?? null)).digest("hex");
+  return createHash("sha256").update(puzzleIdentity(data)).digest("hex");
 }
 
 function createCandidate(book: Book, seen: Set<string>,slot=0,attempt=0) {
+ const maze=studioMetadata(book.generationSettings).maze as {version:number;seed:number;settings:MazeSettings}|undefined;
+ if(maze?.version===1){const candidate=generateMaze(maze.settings,null,subSeed(maze.seed,slot,attempt));const fingerprint=hashGrid(candidate.data);return seen.has(fingerprint)?null:{...candidate,fingerprint};}
  const engine=studioMetadata(book.generationSettings).engine as {version:number;seed:number;settings:WordSearchSettings;snapshot:{entries:Entry[]}}|undefined;
  if(engine?.version===1){try{const candidate=engineFor("word-search")!.generate(engine.settings,engine.snapshot.entries,subSeed(engine.seed,slot,attempt));const fingerprint=hashGrid(candidate.data);return seen.has(fingerprint)?null:{...candidate,fingerprint};}catch{return null;}}
   const config = settings(book);
@@ -53,7 +55,7 @@ function createCandidate(book: Book, seen: Set<string>,slot=0,attempt=0) {
   if (!SolutionGenerator.verifySolution(solution,placement.grid,words).valid) return null;
   const data = {grid:placement.grid,words,placedWords:placement.placedWords,size:config.size};
   const answer = {grid:solution.grid,words:solution.words};
-  if (validateWordSearch(data,answer).length) return null;
+  if (validatePuzzle(data,answer).length) return null;
   const fingerprint=hashGrid(data);
   if(seen.has(fingerprint))return null;
   const difficultyScore=DifficultyScorer.calculateScore({gridSize:config.size,wordCount:words.length,minWordLength:Math.min(...words.map(w=>w.length)),maxWordLength:Math.max(...words.map(w=>w.length)),directions:new Set(placement.placedWords.map(w=>w.direction.name)).size,allowReverse:placement.placedWords.some(w=>w.direction.dr<0||w.direction.dc<0),overlap:config.overlap,vocabularyLevel:config.vocabularyLevel});
@@ -63,7 +65,7 @@ type Candidate=NonNullable<ReturnType<typeof createCandidate>>;
 
 async function persistCandidate(tx:Prisma.TransactionClient,candidate:Candidate,active:boolean){
  const data=candidate.data as unknown as Prisma.InputJsonValue;
-  const puzzle=await tx.puzzle.create({data:{type:"wordsearch",data,difficulty:candidate.difficultyScore.label.toLowerCase(),difficultyScore:candidate.difficultyScore.score,difficultyLabel:candidate.difficultyScore.label,qualityMetrics:candidate.difficultyScore.breakdown,qualityScore:candidate.qualityScore,fingerprint:candidate.fingerprint,validationStatus:"valid"}});
+  const puzzle=await tx.puzzle.create({data:{type:puzzleKind(candidate.data),data,difficulty:candidate.difficultyScore.label.toLowerCase(),difficultyScore:candidate.difficultyScore.score,difficultyLabel:candidate.difficultyScore.label,qualityMetrics:candidate.difficultyScore.breakdown,qualityScore:candidate.qualityScore,fingerprint:candidate.fingerprint,validationStatus:"valid"}});
   const version=await tx.puzzleVersion.create({data:{puzzleId:puzzle.id,versionNumber:1,data:{...candidate.data,_studioAnswer:candidate.answer} as unknown as Prisma.InputJsonValue,isActive:active}});
  return {puzzle,version};
 }
@@ -80,7 +82,7 @@ async function saveCandidate(tx:Prisma.TransactionClient,bookId:string,candidate
 
 async function assess(tx:Prisma.TransactionClient,bookId:string){
   const links=await tx.bookPuzzle.findMany({where:{bookId},include:{puzzle:true,puzzleVersion:true,solution:true}});
-  const invalid=links.filter(link=>link.puzzle.type!=="wordsearch"||link.puzzleVersion.puzzleId!==link.puzzleId||link.solution?.isValid===false||validateWordSearch(link.puzzleVersion.data,link.solution?.data).length>0).length;
+  const invalid=links.filter(link=>link.puzzle.type!==puzzleKind(link.puzzleVersion.data)||link.puzzleVersion.puzzleId!==link.puzzleId||link.solution?.isValid===false||validatePuzzle(link.puzzleVersion.data,link.solution?.data).length>0).length;
   const unique=new Set(links.map(link=>hashGrid(link.puzzleVersion.data))).size;
   const mean=links.length?links.reduce((sum,link)=>sum+Number(link.puzzle.qualityScore??0),0)/links.length:0;
   return {count:links.length,invalid:invalid+(links.length-unique),mean};
@@ -107,7 +109,7 @@ export class GenerationService {
         result.totalAttempts++;
         const candidate=createCandidate(book,seen,i,attempt);
         if(!candidate){result.regeneratedPuzzles++;rejected++;continue;}
-        if(!studioMetadata(book.generationSettings).engine&&!DifficultyScorer.meetsTarget(candidate.difficultyScore.score,book.difficultyLevel||"Medium")&&attempt<11){result.regeneratedPuzzles++;rejected++;continue;}
+        if(!studioMetadata(book.generationSettings).maze&&!studioMetadata(book.generationSettings).engine&&!DifficultyScorer.meetsTarget(candidate.difficultyScore.score,book.difficultyLevel||"Medium")&&attempt<11){result.regeneratedPuzzles++;rejected++;continue;}
         const saved=await withOwnedBookLock(bookId,userId,async tx=>{
           const current=await tx.book.findUniqueOrThrow({where:{id:bookId}});
           if(current.status!=="generating"||!await ownsGeneration(tx,bookId,jobId))return "stopped";

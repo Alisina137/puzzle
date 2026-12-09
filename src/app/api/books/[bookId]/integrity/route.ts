@@ -2,7 +2,7 @@ import {readBoundedJson,BodyLimitError} from "@/lib/bounded-body";
 import {getServerSession} from 'next-auth';
 import {authOptions} from '@/lib/auth';
 import {withOwnedBookLock} from '@/modules/book/book-lock';
-import {validateWordSearch} from '@/lib/book-integrity';
+import {validatePuzzle,puzzleIdentity,puzzleKind} from '@/lib/book-integrity';
 import {z} from 'zod';
 
 export async function PATCH(req:Request,{ params: routeParams }:{params:Promise<{bookId:string}>}){
@@ -17,8 +17,8 @@ export async function PATCH(req:Request,{ params: routeParams }:{params:Promise<
       if(['pending','generating','exporting','cancel-requested','archived'].includes(book.status))throw new Error('Wait until active work finishes');
       const links=book.bookPuzzles;
       if(book.puzzleCount!==parsed.data.expected||links.length!==parsed.data.actual)throw new Error('Book changed; reload before confirming');
-      if(links.some(link=>link.puzzle.type!=='wordsearch'||link.puzzleVersion.puzzleId!==link.puzzleId||link.solution?.isValid===false||validateWordSearch(link.puzzleVersion.data,link.solution?.data).length>0))throw new Error('Fix invalid or missing solutions before confirming');
-      if(new Set(links.map(link=>JSON.stringify((link.puzzleVersion.data as any)?.grid))).size!==links.length)throw new Error('Regenerate duplicate grids first');
+      if(links.some(link=>link.puzzle.type!==puzzleKind(link.puzzleVersion.data)||link.puzzleVersion.puzzleId!==link.puzzleId||link.solution?.isValid===false||validatePuzzle(link.puzzleVersion.data,link.solution?.data).length>0))throw new Error('Fix invalid or missing solutions before confirming');
+      if(new Set(links.map(link=>puzzleIdentity(link.puzzleVersion.data))).size!==links.length)throw new Error('Regenerate duplicate grids first');
       await tx.book.update({where:{id:book.id},data:{puzzleCount:links.length,status:'ready'}});
       return links.length;
     });

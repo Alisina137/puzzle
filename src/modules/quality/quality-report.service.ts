@@ -1,4 +1,4 @@
-import { validateWordSearch } from "@/lib/book-integrity";
+import { validatePuzzle,puzzleIdentity } from "@/lib/book-integrity";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
@@ -94,7 +94,7 @@ export class QualityReportService {
         let status: "valid" | "warning" | "error" = "valid";
 
         const content=bookPuzzle.puzzleVersion.data;
-        const errors=validateWordSearch(content,solution?.data);
+        const errors=validatePuzzle(content,solution?.data,puzzle.type);
         if(bookPuzzle.puzzleVersion.puzzleId!==puzzle.id)errors.push("Puzzle version mismatch");
         if(solution?.isValid===false)errors.push("Solution flagged invalid");
         if(errors.length){issues.push(...errors);status="error";}else{verifiedSolutions++;}
@@ -120,7 +120,7 @@ export class QualityReportService {
         }
 
         // Check for duplicates
-        const fingerprint = createHash('sha256').update(JSON.stringify((content as any)?.grid ?? null)).digest('hex');
+        const fingerprint = createHash('sha256').update(puzzleIdentity(content)).digest('hex');
         if (fingerprint) {
           if (fingerprints.includes(fingerprint)) {
             duplicateCount++;
