@@ -1,87 +1,57 @@
-# Puzzle Book Generator
+# PuzzleForge Studio
 
-A web application that generates themed puzzle books with minimal configuration.
+PuzzleForge Studio is a local-first web application for building verified, printable puzzle worksheets and books. It uses Next.js 16, React 19, TypeScript, Prisma/PostgreSQL, Redis-backed background generation, and an embedded-font PDF composer.
 
-## Features
+## Puzzle engines
 
-- ?? Generate themed word search puzzle books
-- ?? Regenerate individual puzzles
-- ?? Drag-and-drop puzzle reordering
-- ?? Auto-numbering and solutions
-- ?? KDP-ready PDF export
+| Engine | Puzzle format |
+| --- | --- |
+| Word Search | Hidden words with configurable directions and a verified solution |
+| Maze | Perfect pathfinding maze with one entrance, one exit and a canonical path |
+| Word Scramble | Deterministic scrambled-word problems, hints and verified answers |
+| Crossword | Connected numbered Across/Down word grid with deterministic anagram or first-letter clues |
+| Secret Code | Reusable number-to-letter substitution across a puzzle, useful revealed letters and verified answers |
 
-## Tech Stack
+Every engine supports repeatable signed seeds and shared project workflows. Crossword v1 deliberately uses transparent anagram/initial clues, **not purported dictionary definitions**. Word sources must be valid Latin-letter vocabularies; broader script and dictionary support can be added later.
 
-- **Frontend:** Next.js 14, TypeScript, Tailwind CSS
-- **Backend:** Next.js API Routes, Prisma ORM
-- **Database:** PostgreSQL (Neon)
-- **Queue:** Redis (Upstash)
-- **Authentication:** NextAuth.js
+## Local development (Windows PowerShell)
 
-## Getting Started
+Use Node 24.x, npm, a configured local `.env` (see `.env.example`), PostgreSQL/Neon and Redis.
 
-### Prerequisites
-- Node.js 20+
-- npm or yarn
-- Docker (optional, for local PostgreSQL/Redis)
+```powershell
+cd D:\projects\puzzle
+npm ci --no-audit --no-fund
+npm run db:generate
+npm run doctor
+npm run dev:all
+```
 
-### Installation
+Open **http://127.0.0.1:3000**. `npm run dev:all` starts the web application and background worker together. If npm gets `ECONNRESET` while downloading Prisma, repair the network/dependency installation before attempting to launch the worker; do not delete your database or environment secrets.
 
-1. Clone the repository:
-   \\\ash
-   git clone https://github.com/YOUR_USERNAME/puzzle-book-generator.git
-   cd puzzle-book-generator
-   \\\
+## Verification
 
-2. Install dependencies:
-   \\\ash
-   npm install
-   \\\
+```powershell
+npm run test:stabilization
+npm run type-check
+npm run build
+```
 
-3. Setup environment variables:
-   \\\ash
-   cp .env.example .env
-   # Edit .env with your credentials
-   \\\
+The GitHub Actions stabilization suite also runs Vitest, npm audit, isolated HTTP/worker/PDF checks, real-browser project acceptance across all released engines, and database backup/restore tests. It uses disposable local CI databases and does not modify live Neon data.
 
-4. Run migrations:
-   \\\ash
-   npx prisma db push
-   \\\
+## Workflows and permissions
 
-5. Start development server:
-   \\\ash
-   npm run dev
-   \\\
+- **Puzzle Lab** offers generator presets, preview, private word resources and solution inspection.
+- **Projects** supports saved recipes, background generation, candidate replacements, history, reordering, rights review and consistent numbering.
+- **Page Composer** previews measured layouts for digital and print sizes including A4, Letter and 6×9 inches.
+- **Export Center** provides owner-scoped, revision-checked PDF downloads and separately generated answer files.
+- Private resources and uploaded words require usage-rights review before commercial export. Attestation is not independent legal verification.
 
-## Project Structure
+The software currently targets **local development**. No Netlify deployment or mobile build is required for ordinary project updates, and additive Phase 5–7 engine additions do not require live database migrations.
 
-\\\
-puzzle-book-generator/
-??? src/
-?   ??? app/          # Next.js App Router
-?   ??? components/   # React components
-?   ??? lib/          # Utilities (prisma, auth)
-?   ??? modules/      # Feature modules
-??? prisma/           # Database schema
-??? docs/             # Documentation
-??? storage/          # File storage
-\\\
+## Phase documentation
 
-## Development Phases
-
-- ? Phase 1: Research & Planning
-- ? Phase 2: Core Infrastructure
-- ? Phase 3: Puzzle Engine
-- ? Phase 4: Book Creation
-- ? Phase 5: Book Editor
-- ? Phase 6: Export & Publishing
-- ? Phase 7: Polish & Launch
+See `docs/PHASE-02.md` through `docs/PHASE-07.md` for the incremental feature requirements, testing gates and compatibility notes.
 
 ## License
 
-MIT
-
-## Author
-
-Your Name
+MIT.
