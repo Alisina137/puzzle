@@ -63,7 +63,7 @@ export function generateMaze(settings:MazeSettings,_resource:unknown,seed:number
  const entrance:MazeOpening={row:0,col:0,side:"west"};
  const exit:MazeOpening={row:rows-1,col:columns-1,side:"east"};
  cells[0][0].west=false;cells[rows-1][columns-1].east=false;
- const start=id(0,0,columns),end=id(rows-1,columns-1);
+ const start=id(0,0,columns),end=id(rows-1,columns-1,columns);
  const queue=[start],parents=new Map<number,number>([[start,-1]]);
  for(let head=0;head<queue.length&&!parents.has(end);head++){
   const current=queue[head],r=Math.floor(current/columns),c=current%columns;
