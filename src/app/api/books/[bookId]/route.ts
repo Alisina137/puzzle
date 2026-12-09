@@ -37,6 +37,8 @@ export async function GET(
         status: true,
         qualityScore: true,
         createdAt: true,
+        updatedAt:true,
+        generationSettings:true,
 
         bookPuzzles: {
           select: {
@@ -152,13 +154,14 @@ export async function DELETE(
       );
     }
 
-    await prisma.book.delete({
-      where: { id: bookId },
-    });
+    // Legacy delete now archives, so old bookmarks cannot bypass recovery protections.
+    const {mutateProject}=await import("@/modules/book/project.service");
+    const current=await prisma.book.findUniqueOrThrow({where:{id:bookId}});
+    await mutateProject(session.user.id,bookId,{action:"archive",revision:current.updatedAt.toISOString()});
 
     return Response.json({
       success: true,
-      message: "Book deleted successfully",
+      message: "Book archived successfully",
     });
   } catch (error: unknown) {
     console.error("Error deleting book:", error);

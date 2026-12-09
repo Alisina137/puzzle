@@ -21,7 +21,7 @@ export class BookPuzzleService {
     try {
       await withOwnedBookLock(bookId,userId,async tx=>{
         const book=await tx.book.findUniqueOrThrow({where:{id:bookId}});
-        if(["pending","generating"].includes(book.status))throw new Error("Wait for generation before deleting a puzzle");
+        if(["pending","generating","cancel-requested","exporting","archived"].includes(book.status))throw new Error("Wait for generation before deleting a puzzle");
         const link=await tx.bookPuzzle.findFirst({where:{bookId,OR:[{puzzleId},{id:puzzleId}]}});
         if(!link)throw new Error("Puzzle not found in this book");
         await tx.bookPuzzle.delete({where:{id:link.id}});

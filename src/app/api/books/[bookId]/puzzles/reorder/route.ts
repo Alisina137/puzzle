@@ -6,6 +6,7 @@ import { BookReorderService } from "@/modules/book";
 import { z } from "zod";
 
 const reorderSchema = z.object({
+  revision:z.string().datetime().optional(),
   puzzleOrder: z.array(z.string().min(1)).min(1).max(500).optional(),
   order: z.array(z.string().min(1)).min(1).max(500).optional(),
 }).refine(data => Boolean(data.puzzleOrder) !== Boolean(data.order), 'Provide exactly one puzzle order');
@@ -42,7 +43,7 @@ export async function PUT(
     const result = await BookReorderService.reorderPuzzles(
       params.bookId,
       (validationResult.data.puzzleOrder ?? validationResult.data.order)!,
-      session.user.id
+      session.user.id,validationResult.data.revision
     );
 
     if (!result.success) {
@@ -51,7 +52,7 @@ export async function PUT(
           success: false,
           error: result.message,
         },
-        { status: result.message === "Unauthorized" ? 401 : 400 }
+        { status: result.message.includes("Project changed")?409:result.message === "Unauthorized" ? 401 : 400 }
       );
     }
 

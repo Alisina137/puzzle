@@ -19,12 +19,14 @@ export class BookReorderService {
   static async reorderPuzzles(
     bookId: string,
     puzzleOrder: string[],
-    userId: string
+    userId: string,
+    revision?:string
   ): Promise<ReorderResult> {
     try {
       await withOwnedBookLock(bookId,userId,async tx=>{
         const book=await tx.book.findUniqueOrThrow({where:{id:bookId}});
-        if(["pending","generating"].includes(book.status))throw new Error("Wait for generation before reordering");
+        if(revision&&book.updatedAt.toISOString()!==revision)throw new Error("Project changed; refresh before retrying");
+        if(["pending","generating","cancel-requested","exporting","archived"].includes(book.status))throw new Error("Wait for generation before reordering");
         const links=await tx.bookPuzzle.findMany({where:{bookId},orderBy:{position:"asc"}});
         const ids=links.map(link=>link.id), puzzleIds=links.map(link=>link.puzzleId);
         const order=exactPermutation(ids,puzzleOrder)?puzzleOrder:exactPermutation(puzzleIds,puzzleOrder)?puzzleOrder.map(id=>links.find(link=>link.puzzleId===id)!.id):null;
@@ -32,6 +34,7 @@ export class BookReorderService {
         const offset=Math.max(0,...links.flatMap(link=>[link.position,link.displayNumber]))+links.length+1;
         for(let i=0;i<order.length;i++)await tx.bookPuzzle.update({where:{id:order[i]},data:{position:offset+i,displayNumber:offset+i+1}});
         for(let i=0;i<order.length;i++)await tx.bookPuzzle.update({where:{id:order[i]},data:{position:i,displayNumber:i+1}});
+        await tx.book.update({where:{id:bookId},data:{updatedAt:new Date()}});
       });
       return {
         success: true,
