@@ -17,7 +17,7 @@ export function useRemote<T>(url:string,interval=0){
  const run=async()=>{try{const value=await jsonRequest<T>(url,{signal:AbortSignal.any([c.signal,AbortSignal.timeout(65000)])});if(alive){setData(value);setError("");}}catch(e){if(alive)setError(e instanceof Error?e.message:"Request failed");}finally{if(alive){setLoading(false);if(interval)timer=setTimeout(run,interval);}}};
  void run();return()=>{alive=false;c.abort();if(timer)clearTimeout(timer)};
  },[url,interval,revision]);
- return {data,loading,error,refresh};
+ return {data,loading,error,refresh,setData};
 }
 export function Problem({error,retry,stale=false}:{error:string;retry?:()=>void;stale?:boolean}){return error?<div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}{stale?" Showing last loaded data.":""}{retry&&<button type="button" className="ml-2 underline" onClick={retry}>Retry</button>}</div>:null;}
 export function Pager({page,total,setPage}:{page:number;total:number;setPage:(n:number)=>void}){return <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{total} results · Page {page} of {Math.max(1,Math.ceil(total/20))}</span><div className="flex gap-2"><button className="studio-secondary" disabled={page<=1} onClick={()=>setPage(page-1)}>Previous</button><button className="studio-secondary" disabled={page*20>=total} onClick={()=>setPage(page+1)}>Next</button></div></div>}
