@@ -4,6 +4,7 @@ import path from "node:path";
 import {createHash} from "node:crypto";
 import {sizes,planSchema,type LayoutPlan,type DocumentPlan,type Page,type RenderBlock} from "@/lib/composer-contract";
 import {validatePuzzleContent,puzzleContentIdentity} from "@/lib/book-integrity";
+import type {ScramblePayload,ScrambleAnswer} from "@/lib/engines/word-scramble";
 import type {MazePayload,MazeAnswer} from "@/lib/engines/maze";
 export type SourceSlot={id:string;puzzleId:string;versionId:string;versionPuzzleId:string;number:number;data:unknown;answer:unknown;valid:boolean;type:string;qualityScore?:number};
 export type SourceBook={title:string;revision:string;count:number;status:string;rights:boolean;slots:SourceSlot[]};
@@ -32,7 +33,7 @@ export function compose(book:SourceBook,input:LayoutPlan,font=fontBytes()):Docum
  if(layout.purpose==="print"&&(layout.size==="A4"||layout.size==="Letter"))warnings.push("Verify your publisher accepts this trim size.");
  const low=book.slots.filter(s=>s.qualityScore!==undefined&&s.qualityScore<50).map(s=>s.number);if(low.length)warnings.push("Review low quality scores for puzzles "+low.join(", ")+".");
  const seen=new Set<string>();
- for(let i=0;i<book.slots.length;i++){const s=book.slots[i];const k=puzzleContentIdentity(s.data);if(s.number!==i+1||s.puzzleId!==s.versionPuzzleId||(s.type!=="wordsearch"&&s.type!=="maze")||!s.valid||validatePuzzleContent(s.data,s.answer).length)errors.push("Puzzle "+(i+1)+": invalid content, numbering or answer.");if(seen.has(k))errors.push("Puzzle "+(i+1)+": duplicate grid.");seen.add(k);}
+ for(let i=0;i<book.slots.length;i++){const s=book.slots[i];const k=puzzleContentIdentity(s.data);if(s.number!==i+1||s.puzzleId!==s.versionPuzzleId||(s.type!=="wordsearch"&&s.type!=="maze"&&s.type!=="wordscramble")||!s.valid||validatePuzzleContent(s.data,s.answer).length)errors.push("Puzzle "+(i+1)+": invalid content, numbering or answer.");if(seen.has(k))errors.push("Puzzle "+(i+1)+": duplicate grid.");seen.add(k);}
  if(errors.length)return result;
  const doc=new PDFDocument({autoFirstPage:false});doc.font(font);
  // Use actual embedded font metrics for every line and cell.
@@ -45,17 +46,20 @@ export function compose(book:SourceBook,input:LayoutPlan,font=fontBytes()):Docum
  const renderGroup=(pages:Page[],slots:SourceSlot[],answer:boolean)=>{
  const page=newPage(pages,answer?"answers":"puzzles"),cols=layout.density===4?2:1,rows=layout.density===1?1:2,gap=12,bw=(w-(cols-1)*gap)/cols,bh=(h-(rows-1)*gap)/rows;
  for(let i=0;i<slots.length;i++){const s=slots[i],d=s.data as Grid,a=s.answer as Paths,x=page.marginLeft+(i%cols)*(bw+gap),y=layout.margin+Math.floor(i/cols)*(bh+gap);
+ const scramble=(d as unknown as ScramblePayload).engine==="word-scramble"?d as unknown as ScramblePayload:null;
  const isMaze=(d as unknown as MazePayload).engine==="maze";
  const maze=isMaze?d as unknown as MazePayload:null;
- const grid=maze?Array.from({length:maze.settings.rows},()=>Array<string>(maze.settings.columns).fill("")):d.settings?.caseStyle==="lower"?d.grid.map(r=>r.map(c=>c.toLowerCase())):d.grid;
- const words=maze?[]:d.displayWords?.map(e=>e.display)||d.words;
- try{const lines=answer?[]:wrap(words.join(" · "),layout.body,bw-8);
+ const grid=scramble?[[""]]:maze?Array.from({length:maze.settings.rows},()=>Array<string>(maze.settings.columns).fill("")):d.settings?.caseStyle==="lower"?d.grid.map(r=>r.map(c=>c.toLowerCase())):d.grid;
+ const words=scramble||maze?[]:d.displayWords?.map(e=>e.display)||d.words;
+ try{const lines=answer||scramble?[]:wrap(words.join(" · "),layout.body,bw-8);
  if(measure((answer?"Solution ":"Puzzle ")+s.number,layout.titleSize)>bw-8)throw Error("Puzzle heading does not fit");
  const titleH=lineH(layout.titleSize),wordsH=lines.length*lineH(layout.body),top=titleH+wordsH+12;
- const cell=Math.floor(Math.min((bw-4)/grid[0].length,(bh-top-5)/grid.length,36)*100)/100;
- const minimum=maze?4:Math.max(layout.cellText*1.42,measure("W",layout.cellText)+4,lineH(layout.cellText)+2);
+ const cell=scramble?1:Math.floor(Math.min((bw-4)/grid[0].length,(bh-top-5)/grid.length,36)*100)/100;
+ const minimum=scramble?0:maze?4:Math.max(layout.cellText*1.42,measure("W",layout.cellText)+4,lineH(layout.cellText)+2);
  if(cell<minimum)throw Error("Grid or word bank cannot fit at minimum readable size");
- page.blocks.push({...(maze?{maze:{cells:maze.cells,path:(a as unknown as MazeAnswer).path}}:{}),number:s.number,label:(answer?"Solution ":"Puzzle ")+s.number,grid,words,paths:answer&&!maze?a.words:[],box:{x,y,w:bw,h:bh},gridX:x+(bw-grid[0].length*cell)/2,gridY:y+top,cell,lines,answer,versionId:s.versionId});
+ const rowHeight=scramble?Math.min(30,(bh-top-10)/scramble.items.length):0;
+ if(scramble){if(rowHeight<Math.max(16,layout.body*1.35))throw Error("Word Scramble rows cannot fit at readable size");for(let i=0;i<scramble.items.length;i++){const item=scramble.items[i],solution=(a as unknown as ScrambleAnswer).words[i]?.word??"";const display=(answer?solution:item.scrambled)+(item.hint&&!answer?"  ("+item.hint+")":"");if(measure(String(item.number)+". "+display,layout.body)>bw-12)throw Error("Word Scramble answer too wide for page");}}
+ page.blocks.push({...(scramble?{scramble:{rows:scramble.items.map((item,i)=>({...item,scrambled:scramble.settings.caseStyle==="lower"?item.scrambled.toLowerCase():item.scrambled,hint:scramble.settings.caseStyle==="lower"?item.hint.toLowerCase():item.hint,solution:scramble.settings.caseStyle==="lower"?(a as unknown as ScrambleAnswer).words[i].word.toLowerCase():(a as unknown as ScrambleAnswer).words[i].word})),rowHeight}}:{}),...(maze?{maze:{cells:maze.cells,path:(a as unknown as MazeAnswer).path}}:{}),number:s.number,label:(answer?"Solution ":"Puzzle ")+s.number,grid,words,paths:answer&&!maze&&!scramble?a.words:[],box:{x,y,w:bw,h:bh},gridX:x+(bw-grid[0].length*cell)/2,gridY:y+top,cell,lines,answer,versionId:s.versionId});
  }catch(e){errors.push("Page "+page.number+", puzzle "+s.number+": "+(e instanceof Error?e.message:"Layout does not fit")+". Choose fewer puzzles per page or a larger size.");}
  }};
  try{
@@ -78,6 +82,10 @@ export async function renderPlan(plan:DocumentPlan,answerFile=false,font=fontByt
  for(const page of pages){doc.addPage({size:[plan.width,plan.height],margin:0});doc.strokeColor("black").fillColor("black").lineWidth(l.line);
  for(const line of page.lines||[])text(line.text,page.marginLeft,line.y,line.size);
  for(const b of page.blocks){text(b.label,b.box.x,b.box.y,l.titleSize);doc.fontSize(l.titleSize);let y=b.box.y+doc.currentLineHeight(true)+2;doc.fontSize(l.body);const step=doc.currentLineHeight(true)+2;for(const line of b.lines){text(line,b.box.x,y,l.body);y+=step;}
+ if(b.scramble){
+  doc.fontSize(l.body);for(let i=0;i<b.scramble.rows.length;i++){const r=b.scramble.rows[i],y=b.gridY+i*b.scramble.rowHeight;const value=b.answer?r.solution:r.scrambled;text(r.number+".  "+(b.answer?value:value+(r.hint?"  ("+r.hint+")":"")),b.box.x+3,y,l.body);if(!b.answer){const lineY=y+b.scramble.rowHeight-5;doc.save().strokeColor("#777777").lineWidth(.6).moveTo(b.box.x+b.box.w*.54,lineY).lineTo(b.box.x+b.box.w-10,lineY).stroke().restore();}}
+  continue;
+ }
  if(b.maze){
   const maze=b.maze;
   if(b.answer&&maze.path.length){doc.save().strokeColor("#999999").lineWidth(Math.max(1.5,b.cell*.28)).lineCap("round");for(let i=0;i<maze.path.length;i++){const p=maze.path[i],x=b.gridX+(p.col+.5)*b.cell,y=b.gridY+(p.row+.5)*b.cell;if(i===0)doc.moveTo(x,y);else doc.lineTo(x,y);}doc.stroke().restore();}
