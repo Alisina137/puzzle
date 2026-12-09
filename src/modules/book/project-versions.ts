@@ -9,7 +9,7 @@ const json=(v:unknown)=>v as Prisma.InputJsonValue;
 const gridKey=puzzleContentIdentity;
 function answerFor(value:unknown){
  const d=value as {grid:string[][];placedWords:Parameters<typeof SolutionGenerator.generateSolution>[1]};
- try{const snapshot=(value as {_studioAnswer?:unknown})._studioAnswer;if(snapshot)return validatePuzzleContent(value,snapshot).length?null:snapshot;if(["sudoku","maze","word-scramble","crossword","secret-code","kakuro","nonogram"].includes((value as {engine?:string})?.engine??""))return null;const answer=SolutionGenerator.generateSolution(d.grid,d.placedWords);const safe={grid:answer.grid,words:answer.words};return validatePuzzleContent(value,safe).length?null:safe;}catch{return null;}
+ try{const snapshot=(value as {_studioAnswer?:unknown})._studioAnswer;if(snapshot)return validatePuzzleContent(value,snapshot).length?null:snapshot;if(["sudoku","maze","word-scramble","crossword","secret-code","kakuro","nonogram","mirror-drawing"].includes((value as {engine?:string})?.engine??""))return null;const answer=SolutionGenerator.generateSolution(d.grid,d.placedWords);const safe={grid:answer.grid,words:answer.words};return validatePuzzleContent(value,safe).length?null:safe;}catch{return null;}
 }
 async function versionsFor(tx:Prisma.TransactionClient,bookId:string,linkId:string){
  const link=await tx.bookPuzzle.findFirst({where:{id:linkId,bookId},include:{puzzleVersion:true}});
