@@ -47,8 +47,8 @@ try{
  await page.getByRole("heading",{name:"System status",exact:true}).waitFor();
  await page.getByRole("button",{name:"Profile",exact:true}).click();
  await page.getByLabel("Name (optional)").fill("Updated studio name");
- await page.getByRole("button",{name:"Save profile"}).click();
- await page.getByRole("status").filter({hasText:"Profile saved."}).waitFor();
+ const saveResponse=page.waitForResponse(r=>r.url().endsWith("/api/profile")&&r.request().method()==="PATCH");await page.getByRole("button",{name:"Save profile"}).click();
+ const savedProfile=await saveResponse;assert.equal(savedProfile.status(),200,"Profile update response");await page.getByRole("status").filter({hasText:"Profile saved."}).waitFor();
  assert.equal((await api("/api/profile")).data.name,"Updated studio name");
  await waitFor(async()=>{const session=await api("/api/auth/session");return session.data?.user?.name==="Updated studio name";},"Profile session name not refreshed");
  assert.equal((await api("/api/profile",{method:"PATCH",data:{name:"x".repeat(101)}})).status,400);
@@ -119,4 +119,4 @@ try{
  await page.goto(origin+"/settings?tab=preferences");await page.getByLabel("Default audience").waitFor();assert.equal(await page.getByLabel("Default audience").inputValue(),"");
  assert.equal(errs.length,0,"Unexpected browser error: "+errs.join("; "));
  console.log("PASS Studio browser acceptance: invalid login, return path, profile, preferences/reset, owned dashboard, real creation/worker, preview, PDF download/history, heartbeat, real Redis unavailability, stale dashboard recovery, tablet/phone drawer, help, logout, expired session and foreign-owner isolation");
-}finally{if(worker&&worker.exitCode===null&&worker.signalCode===null){const exited=once(worker,"exit");worker.kill("SIGTERM");await Promise.race([exited,sleep(8000)]);if(worker.exitCode===null&&worker.signalCode===null){worker.kill("SIGKILL");await exited;}}await browser.close();await prisma.$disconnect();}
+}catch(error){try{await shot("failure");console.log("Browser failure URL:",new URL(page.url()).pathname);console.log("Browser visible alerts:",(await page.getByRole("alert").allTextContents()).map(s=>s.slice(0,250)));}catch{}throw error;}finally{if(worker&&worker.exitCode===null&&worker.signalCode===null){const exited=once(worker,"exit");worker.kill("SIGTERM");await Promise.race([exited,sleep(8000)]);if(worker.exitCode===null&&worker.signalCode===null){worker.kill("SIGKILL");await exited;}}await browser.close();await prisma.$disconnect();}

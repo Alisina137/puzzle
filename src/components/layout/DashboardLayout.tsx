@@ -7,7 +7,7 @@ import { Sidebar } from "./Sidebar";
 import { Loader2 } from "lucide-react";
 
 export function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const {isLoading,isAuthenticated} = useAuth();
+  const {isLoading,isAuthenticated,user} = useAuth();
   const router = useRouter();
   const [collapsed,setCollapsed] = useState(false);
   const drawer = useRef<HTMLDialogElement>(null);
@@ -20,8 +20,8 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
     media.addEventListener("change",close);
     return ()=>media.removeEventListener("change",close);
   },[]);
-  if(isLoading)return <div className="flex min-h-screen items-center justify-center gap-2 text-slate-600" role="status"><Loader2 size={24} className="motion-safe:animate-spin"/> Loading workspace…</div>;
-  if(!isAuthenticated)return null;
+  if(isLoading&&!user?.id)return <div className="flex min-h-screen items-center justify-center gap-2 text-slate-600" role="status"><Loader2 size={24} className="motion-safe:animate-spin"/> Loading workspace…</div>;
+  if(!user?.id||(!isLoading&&!isAuthenticated))return null;
   const toggle=()=>{const next=!collapsed;setCollapsed(next);try{localStorage.setItem("puzzleforge.sidebar.collapsed",String(next));}catch{}};
   return <div className="studio-shell min-h-screen">
     <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:p-3">Skip to content</a>
