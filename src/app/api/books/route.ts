@@ -76,6 +76,7 @@ export async function POST(request: NextRequest) {
     }
 
     const data = validationResult.data as CreateBookInput;
+    if(data.generationSettings)delete data.generationSettings._studio;
     const { BookService } = await import("@/modules/book/book.service");
     const book = await BookService.createBook(session.user.id, data);
     

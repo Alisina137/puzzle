@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, LayoutDashboard, Settings, HelpCircle, Plus, X, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { BookOpen, LayoutDashboard, Settings, HelpCircle, Plus, X, PanelLeftClose, PanelLeftOpen, ListChecks } from "lucide-react";
 
 const items = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/books", label: "My Books", icon: BookOpen },
+  { href: "/projects", label: "Projects", icon: BookOpen },
+  { href: "/jobs", label: "Jobs", icon: ListChecks },
   { href: "/settings", label: "Settings", icon: Settings },
   { href: "/help", label: "Help", icon: HelpCircle },
 ];
@@ -22,10 +23,10 @@ export function Sidebar({ collapsed = false, onToggle, onClose }: { collapsed?: 
         </Link>
         {onClose && <button type="button" onClick={onClose} aria-label="Close navigation" className="studio-icon-button"><X size={20}/></button>}
       </div>
-      <Link href="/books/new" onClick={onClose} aria-label="New book" title={collapsed ? "New book" : undefined} className={"studio-primary my-5 flex items-center justify-center gap-2 " + (collapsed ? "!px-0" : "")}><Plus size={20}/>{!collapsed && "New book"}</Link>
+      <Link href="/projects/new" onClick={onClose} aria-label="New book" title={collapsed ? "New book" : undefined} className={"studio-primary my-5 flex items-center justify-center gap-2 " + (collapsed ? "!px-0" : "")}><Plus size={20}/>{!collapsed && "New book"}</Link>
       <nav aria-label="Workspace" className="space-y-1">
         {items.map(({href,label,icon:Icon}) => {
-          const active = pathname === href || (href === "/books" && pathname?.startsWith("/books/") && pathname !== "/books/new");
+          const active = (href==="/projects"&&pathname?.startsWith("/books")) || pathname === href || (href !== "/dashboard" && pathname?.startsWith(href+"/"));
           return <Link key={href} href={href} onClick={onClose} aria-current={active ? "page" : undefined} aria-label={label} title={collapsed ? label : undefined} className={"flex min-h-11 items-center gap-3 rounded-lg px-2 text-sm font-medium " + (collapsed ? "justify-center " : "") + (active ? "bg-indigo-50 text-indigo-800" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}><Icon size={20} className="shrink-0"/>{!collapsed && label}</Link>;
         })}
       </nav>

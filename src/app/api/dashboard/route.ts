@@ -11,9 +11,9 @@ export async function GET(){
  const books=await recoverLibraryRead(()=>prisma.book.findMany({where:{userId},orderBy:[{updatedAt:"desc"},{id:"desc"}],select:{id:true,title:true,status:true,theme:true,puzzleCount:true,updatedAt:true,_count:{select:{bookPuzzles:true}}}}));
  const active=books.filter(b=>b.status!=="archived");
  const recent=active.slice(0,6);
- // The existing worker records progress on the book, not GenerationJob.
+ // Books retain status for legacy and newly tracked jobs.
  const running=active.filter(b=>["pending","generating"].includes(b.status));
- const attention=active.filter(b=>b.status==="failed"||(["ready","exported"].includes(b.status)&&b._count.bookPuzzles!==b.puzzleCount));
+ const attention=active.filter(b=>["failed","canceled"].includes(b.status)||(["ready","exported"].includes(b.status)&&b._count.bookPuzzles!==b.puzzleCount));
  return Response.json({activeProjects:active.length,needsReview:attention.length,activeJobs:running.length,recent,recentJobs:running.slice(0,5)}, {headers:{"Cache-Control":"private, no-store"}});
  }catch{return Response.json({error:"Unable to load workspace summary. Retry without changing saved data."},{status:503});}
 }

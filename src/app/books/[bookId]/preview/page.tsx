@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import {projectLayout,type ProjectLayout} from "@/lib/project-contract";
 import {loadPreferences} from "@/lib/studio-preferences";
 import {useSession} from "next-auth/react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
@@ -38,6 +39,7 @@ export default function BookPreviewPage() {
 
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [savedLayout,setSavedLayout]=useState<ProjectLayout|null>(null);
   const [book, setBook] = useState<BookPreviewData | null>(null);
 
   useEffect(() => {
@@ -45,6 +47,7 @@ export default function BookPreviewPage() {
       try {
         setLoading(true);
         const response = await fetch(`/api/books/${bookId}/preview`);
+        const project=await fetch("/api/projects/"+encodeURIComponent(bookId)).then(r=>r.ok?r.json():null).catch(()=>null);setSavedLayout(projectLayout(project?.generationSettings));
         const data = await response.json();
 
         if (data.success) {
@@ -73,7 +76,7 @@ export default function BookPreviewPage() {
       const response = await fetch("/api/books/" + encodeURIComponent(bookId) + "/export", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pageSize: loadPreferences(studioSession?.user?.id||"").pageSize, includeSolutions: true, solutionPlacement: loadPreferences(studioSession?.user?.id||"").solutionPlacement }),
+        body: JSON.stringify({ pageSize: (savedLayout||loadPreferences(studioSession?.user?.id||"")).pageSize, includeSolutions: true, solutionPlacement: (savedLayout||loadPreferences(studioSession?.user?.id||"")).solutionPlacement }),
       });
       if (!response.ok) {
         const problem = await response.json().catch(() => null);

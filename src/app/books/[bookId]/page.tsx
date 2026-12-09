@@ -223,7 +223,7 @@ export default function BookPage() {
     }
 
     const confirmed = window.confirm(
-      `Archive "${book.title}"? This will permanently remove all puzzles and cannot be undone.`,
+      `Archive "${book.title}"? Your puzzles and exports remain saved; restore it in Projects.`,
     );
 
     if (!confirmed) {
@@ -240,7 +240,7 @@ export default function BookPage() {
       });
 
       if (!response.ok) {
-        throw new Error("Failed to delete book");
+        throw new Error("Failed to archive book");
       }
 
       toast.dismiss(toastId);
@@ -271,7 +271,7 @@ export default function BookPage() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          order: puzzleIds,
+          order: puzzleIds, revision:book?.updatedAt,
         }),
       });
 

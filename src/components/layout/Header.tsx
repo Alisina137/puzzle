@@ -11,7 +11,7 @@ export function Header({ onMenuClick, menuRef }: { onMenuClick?: () => void; men
   const { user } = useAuth();
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState(false);
-  const title = pathname === "/dashboard" ? "Dashboard" : pathname === "/books/new" ? "New book" : pathname?.startsWith("/books") ? "My Books" : pathname === "/settings" ? "Settings" : "Help";
+  const title = pathname === "/dashboard" ? "Dashboard" : pathname === "/books/new" || pathname === "/projects/new" ? "New book" : pathname?.startsWith("/books") || pathname?.startsWith("/projects") ? "Projects" : pathname?.startsWith("/jobs") ? "Jobs" : pathname === "/settings" ? "Settings" : "Help";
   return <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 sm:px-5">
     <div className="flex min-w-0 items-center gap-2">
       <button type="button" aria-label="Open navigation" ref={menuRef} onClick={onMenuClick} className="studio-icon-button xl:hidden"><Menu size={22}/></button>
