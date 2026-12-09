@@ -1,32 +1,44 @@
 import { generationQueue } from "@/lib/queue";
-import { prisma } from "@/lib/prisma";
 import { withOwnedBookLock } from '@/modules/book/book-lock';
-async function enqueue(bookId:string,userId:string,repair=false){
-  const book=await prisma.book.findFirst({where:{id:bookId,userId},select:{status:true}});
-  if(!book)throw new Error("Book not found or unauthorized");
-  if(['ready','exported','exporting'].includes(book.status)){
-    if(!repair||book.status==='exporting')return {jobId:null,alreadyComplete:true};
-    const changed=await withOwnedBookLock(bookId,userId,async tx=>{
-      const current=await tx.book.findUniqueOrThrow({where:{id:bookId},include:{_count:{select:{bookPuzzles:true}}}});
-      if(current._count.bookPuzzles>=current.puzzleCount)return false;
-      if(['ready','exported'].includes(current.status))await tx.book.update({where:{id:bookId},data:{status:'pending'}});
-      return true;
-    });
-    if(!changed)return {jobId:null,alreadyComplete:true};
-  }
-  const jobId="generate-"+bookId;
-  const existing=await generationQueue.getJob(jobId);
-  if(existing){
+import { liveJobStates } from "./job-lifecycle";
+import { randomUUID } from "node:crypto";
+async function enqueue(bookId:string,userId:string,repair=false,expectedJobId?:string){
+ const selected=await withOwnedBookLock(bookId,userId,async tx=>{
+   const b=await tx.book.findUniqueOrThrow({where:{id:bookId},include:{_count:{select:{bookPuzzles:true}}}});
+   if(b.status==="archived"||b.status==="exporting")throw new Error("Project unavailable for generation");
+   if(["ready","exported"].includes(b.status)&&(!repair||b._count.bookPuzzles>=b.puzzleCount))return null;
+   const existing=await tx.generationJob.findFirst({where:{bookId,status:{in:liveJobStates}},orderBy:{createdAt:"desc"}});
+   if(existing){if(expectedJobId&&existing.id!==expectedJobId)return existing;return existing;}
+   if(expectedJobId){
+     const old=await tx.generationJob.findFirst({where:{id:expectedJobId,bookId,status:{in:["failed","partial","canceled","blocked"]}}});
+     if(!old)throw new Error("Job cannot be retried");
+     const retry=await tx.generationJob.findUnique({where:{id:"retry-"+old.id}});
+     if(retry)return retry;
+   }
+   const j=await tx.generationJob.create({data:{id:expectedJobId?"retry-"+expectedJobId:randomUUID(),bookId,status:"queued",requestedCount:b.puzzleCount,generatedCount:b._count.bookPuzzles,validCount:b._count.bookPuzzles,log:{kind:"generation"}}});
+   await tx.book.update({where:{id:bookId},data:{status:"pending"}});
+   return j;
+ });
+ if(!selected)return {jobId:null,alreadyComplete:true};
+ if(!liveJobStates.includes(selected.status))return {jobId:selected.id,alreadyComplete:selected.status==="completed"};
+ const queueId="generate-"+bookId+"-"+selected.id;
+ try{
+   const existing=await generationQueue.getJob(queueId);
+   if(existing){
     const state=await existing.getState();
-    if(state==="failed"||state==="completed"){
-      try{await existing.retry(state);}catch(error){if(await existing.getState()===state)throw error;}
-    }
-  }else await generationQueue.add("puzzle-generation",{bookId,userId},{jobId,attempts:3,backoff:{type:"exponential",delay:5000}});
-  return {jobId,alreadyComplete:false};
+    if(state==="failed"||state==="completed"){try{await existing.retry(state);}catch(error){if(await existing.getState()===state)throw error;}}
+   }else await generationQueue.add("puzzle-generation",{bookId,userId,generationId:selected.id},{jobId:queueId,attempts:3,backoff:{type:"exponential",delay:5000}});
+ }catch(error){
+   await withOwnedBookLock(bookId,userId,async tx=>{
+    const changed=await tx.generationJob.updateMany({where:{id:selected.id,status:"queued"},data:{status:"blocked",error:"Queue unavailable; retry this job",completedAt:new Date()}});
+    if(changed.count)await tx.book.updateMany({where:{id:bookId,status:"pending"},data:{status:"failed"}});
+   }).catch(()=>null);
+   throw error;
+ }
+ return {jobId:selected.id,alreadyComplete:false};
 }
-
-export async function enqueueBookGeneration(bookId:string,userId:string,repair=false){
-  let timer: ReturnType<typeof setTimeout>|undefined;
-  try{return await Promise.race([enqueue(bookId,userId,repair),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error('Queue unavailable; retry the same book')),15000);})]);}
-  finally{if(timer)clearTimeout(timer);}
+export async function enqueueBookGeneration(bookId:string,userId:string,repair=false,expectedJobId?:string){
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ try{return await Promise.race([enqueue(bookId,userId,repair,expectedJobId),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error("Queue unavailable; retry the same book")),15000);})]);}
+ finally{if(timer)clearTimeout(timer);}
 }

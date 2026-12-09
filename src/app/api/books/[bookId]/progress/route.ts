@@ -98,16 +98,13 @@ async function cancelGeneration(
   }
 
   try {
-    const cancelled = await ProgressService.cancelGeneration(bookId);
+    const {cancelBookGeneration}=await import("@/modules/generation/job-lifecycle");
+    const cancelled = await cancelBookGeneration(bookId,session.user.id);
 
     if (!cancelled) {
       return apiResponse.notFound("No active generation job found");
     }
 
-    await prisma.book.updateMany({
-      where: { id: bookId, userId: session.user.id, status: { in: ['pending','generating'] } },
-      data: { status: "failed" },
-    });
 
     return apiResponse.success(null, "Generation cancelled");
   } catch (error: unknown) {

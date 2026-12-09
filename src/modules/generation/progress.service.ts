@@ -3,7 +3,7 @@
 
 export interface ProgressStatus {
   bookId: string;
-  status: 'pending' | 'generating' | 'ready' | 'failed';
+  status: 'pending' | 'generating' | 'ready' | 'failed' | 'canceled' | 'draft';
   progress: number;
   generated: number;
   total: number;
@@ -37,7 +37,9 @@ export class ProgressService {
         ? Math.min(100, Math.round((generated / total) * 100))
         : 0;
 
+    const job=await prisma.generationJob.findFirst({where:{bookId},orderBy:{createdAt:'desc'},select:{id:true,error:true}});
     const progress: ProgressStatus = {
+      jobId:job?.id,error:job?.error||undefined,
       bookId: book.id,
       status: book.status as ProgressStatus['status'],
       progress: calculatedProgress,

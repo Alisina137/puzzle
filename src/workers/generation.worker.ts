@@ -4,20 +4,22 @@ import { redisConnection, producerConnection } from "@/lib/redis.js";
 import { QUEUE_NAMES } from "@/lib/queue-names.js";
 import { GenerationService } from "@/modules/generation/generation.service.js";
 import { workerHeartbeatKey } from "@/lib/studio-status";
+import { finalizeJobFailure } from "@/modules/generation/job-lifecycle";
 import { prisma } from "@/lib/prisma.js";
 
-interface GenerationJobData { bookId:string;userId:string }
+interface GenerationJobData { bookId:string;userId:string;generationId?:string }
 export const generationWorker=new Worker<GenerationJobData>(QUEUE_NAMES.GENERATION,async(job:Job<GenerationJobData>)=>{
-  const {bookId,userId}=job.data;
+  const {bookId,userId,generationId}=job.data;
   if(!bookId||!userId)throw new Error("Invalid generation job");
   try {
-    const result=await GenerationService.generateBook(bookId,userId);
+    const result=await GenerationService.generateBook(bookId,userId,generationId);
+    if(generationId){const current=await prisma.generationJob.findUnique({where:{id:generationId},select:{status:true}});if(current&&!["queued","running"].includes(current.status))return result;}
     if(result.failedPuzzles>0)throw new Error("Book is incomplete or has invalid solutions");
     await job.updateProgress(100);
     return result;
   }catch(error){
     if(job.attemptsMade+1 >= (job.opts.attempts??1)){
-      await prisma.book.updateMany({where:{id:bookId,userId,status:{in:["pending","generating"]}},data:{status:"failed"}}).catch(()=>{console.error("[Worker] Could not persist failure status");});
+      await finalizeJobFailure(bookId,userId,generationId).catch(()=>{console.error("[Worker] Could not persist failure status");});
     }
     throw error;
   }

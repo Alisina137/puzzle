@@ -1,3 +1,4 @@
+import { ownsGeneration } from "./job-lifecycle";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { withOwnedBookLock } from "@/modules/book/book-lock";
@@ -76,32 +77,36 @@ async function assess(tx:Prisma.TransactionClient,bookId:string){
 }
 
 export class GenerationService {
-  static async generateBook(bookId:string,userId:string):Promise<GenerationResult> {
+  static async generateBook(bookId:string,userId:string,jobId?:string):Promise<GenerationResult> {
     const result:GenerationResult={bookId,totalPuzzles:0,generatedPuzzles:0,failedPuzzles:0,totalAttempts:0,errors:[],warnings:[],regeneratedPuzzles:0};
     const book=await withOwnedBookLock(bookId,userId,async tx=>{
       const current=await tx.book.findUniqueOrThrow({where:{id:bookId}});
-      if (["ready","exported","exporting"].includes(current.status)) return current;
+      if(!await ownsGeneration(tx,bookId,jobId))return current;
+      if(jobId)await tx.generationJob.update({where:{id:jobId},data:{status:"running",startedAt:new Date(),error:null}});
       return tx.book.update({where:{id:bookId},data:{status:"generating"}});
     });
     result.totalPuzzles=book.puzzleCount;
     const initial=await prisma.bookPuzzle.findMany({where:{bookId},include:{puzzleVersion:true}});
     result.generatedPuzzles=initial.length;
-    if (["ready","exported","exporting"].includes(book.status)) return result;
+    if(book.status!=="generating"||jobId&&!await prisma.generationJob.findFirst({where:{id:jobId,bookId,status:"running"}}))return result;
     const seen=new Set(initial.map(p=>hashGrid(p.puzzleVersion.data)));
     for(let i=initial.length;i<book.puzzleCount;i++){
       let added=false, stopped=false;
+      let rejected=0;
       for(let attempt=0;attempt<12;attempt++){
         result.totalAttempts++;
         const candidate=createCandidate(book,seen);
-        if(!candidate){result.regeneratedPuzzles++;continue;}
-        if(!DifficultyScorer.meetsTarget(candidate.difficultyScore.score,book.difficultyLevel||"Medium")&&attempt<11){result.regeneratedPuzzles++;continue;}
+        if(!candidate){result.regeneratedPuzzles++;rejected++;continue;}
+        if(!DifficultyScorer.meetsTarget(candidate.difficultyScore.score,book.difficultyLevel||"Medium")&&attempt<11){result.regeneratedPuzzles++;rejected++;continue;}
         const saved=await withOwnedBookLock(bookId,userId,async tx=>{
           const current=await tx.book.findUniqueOrThrow({where:{id:bookId}});
-          if(current.status!=="generating")return "stopped";
+          if(current.status!=="generating"||!await ownsGeneration(tx,bookId,jobId))return "stopped";
           const links=await tx.bookPuzzle.findMany({where:{bookId},include:{puzzleVersion:true},orderBy:{position:"desc"}});
           if(links.length>=current.puzzleCount)return "full";
           if(links.some(link=>hashGrid(link.puzzleVersion.data)===candidate.fingerprint))return "duplicate";
-          await saveCandidate(tx,bookId,candidate,links.length?links[0].position+1:0);
+          const link=await saveCandidate(tx,bookId,candidate,links.length?links[0].position+1:0);
+          if(jobId){await tx.generationJob.update({where:{id:jobId},data:{generatedCount:links.length+1,validCount:links.length+1,rejectedCount:{increment:rejected}}});await tx.generationAttempt.create({data:{generationJobId:jobId,puzzleId:link.puzzleId,attemptNumber:attempt+1,status:"accepted",error:rejected?rejected+" earlier attempts rejected":null}});}
+          await tx.book.update({where:{id:bookId},data:{updatedAt:new Date()}});
           return "saved";
         });
         if(saved==="stopped"||saved==="full"){stopped=true;break;}
@@ -111,18 +116,19 @@ export class GenerationService {
         added=true;break;
       }
       if(stopped)break;
-      if(!added)result.errors.push("Could not generate a unique valid puzzle after 12 attempts");
+      if(!added){result.errors.push("Could not generate a unique valid puzzle after 12 attempts");if(jobId)await withOwnedBookLock(bookId,userId,async tx=>{if(await ownsGeneration(tx,bookId,jobId)){await tx.generationJob.update({where:{id:jobId},data:{rejectedCount:{increment:rejected}}});await tx.generationAttempt.create({data:{generationJobId:jobId,attemptNumber:12,status:"rejected",error:"No unique valid puzzle found within attempt limit"}});}}); }
     }
     await withOwnedBookLock(bookId,userId,async tx=>{
       const current=await tx.book.findUniqueOrThrow({where:{id:bookId}});
       const state=await assess(tx,bookId);
       result.generatedPuzzles=state.count;
       result.failedPuzzles=Math.max(Math.abs(current.puzzleCount-state.count),state.invalid);
-      if(current.status!=="generating")return;
+      if(current.status!=="generating"||!await ownsGeneration(tx,bookId,jobId))return;
       const ready=isCompleteBook(current.puzzleCount,state.count,state.invalid);
-      await tx.book.update({where:{id:bookId},data:{status:ready?"ready":"failed",qualityScore:Math.round(state.mean*Math.min(1,state.count/Math.max(1,current.puzzleCount)))}});
+      if(jobId&&ready)await tx.generationJob.update({where:{id:jobId},data:{status:"completed",generatedCount:state.count,validCount:state.count,completedAt:new Date(),error:null}});
+      await tx.book.update({where:{id:bookId},data:{status:ready?"ready":jobId?"generating":"failed",qualityScore:Math.round(state.mean*Math.min(1,state.count/Math.max(1,current.puzzleCount)))}});
     });
-    try {await QualityReportService.generateReport(bookId);}catch{console.warn("[Generation] Quality report unavailable; book data preserved");}
+    try {if(!jobId||(await prisma.generationJob.findUnique({where:{id:jobId},select:{status:true}}))?.status==="completed")await QualityReportService.generateReport(bookId);}catch{console.warn("[Generation] Quality report unavailable; book data preserved");}
     return result;
   }
 
@@ -139,7 +145,7 @@ export class GenerationService {
     const replacement=candidate;
     const updated=await withOwnedBookLock(bookId,userId,async tx=>{
       const current=await tx.book.findUniqueOrThrow({where:{id:bookId}});
-      if(current.status==="generating"||current.status==="pending")throw new Error("Wait until book generation finishes");
+      if(["generating","pending","cancel-requested","archived","exporting"].includes(current.status))throw new Error("Wait until book generation finishes");
       const link=await tx.bookPuzzle.findFirst({where:{id:target.id,bookId,puzzleId:target.puzzleId,puzzleVersionId:target.puzzleVersionId}});
       if(!link)throw new Error("Puzzle changed; refresh before retrying");
       const others=await tx.bookPuzzle.findMany({where:{bookId},include:{puzzleVersion:true}});
