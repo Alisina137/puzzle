@@ -68,7 +68,7 @@ try{
   await page.screenshot({path:path.join(shots,"p09-kakuro-"+size+"-phone.png"),fullPage:true});await page.setViewportSize({width:1440,height:900});
  }
  assert.deepEqual(errors,[]);
- console.log("PASS Phase 09: Kakuro 4x4, 6x6 and 9x9 authenticated Lab, presets, seed, uniqueness, wizard, worker, versions, reorder, solutions, vector PDFs and mobile widths");
+ console.log("PASS Phase 09: Kakuro 5x5, 7x7 and 9x9 authenticated Lab, presets, seed, uniqueness, wizard, worker, versions, reorder, solutions, vector PDFs and mobile widths");
 }finally{
  if(worker&&worker.exitCode===null&&worker.signalCode===null){const exit=once(worker,"exit");worker.kill("SIGTERM");await Promise.race([exit,sleep(8000)]);if(worker.exitCode===null&&worker.signalCode===null){worker.kill("SIGKILL");await exit;}}
  await browser.close();await prisma.$disconnect();
