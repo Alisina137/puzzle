@@ -13,7 +13,7 @@ test("Crossword answer tampering, clue corruption and disconnected cells fail",(
  d=structuredClone(a.data);d.grid[0][0]="Z";assert.notDeepEqual(validateCrossword(d,a.answer),[]);
 });
 test("Secret Code deterministic cipher, hints and same-code-alphabet across entries",()=>{
- for(const level of ["Easy","Medium","Hard","Expert"]){const s=secretCodePreset(level);for(const seed of [0,-125,777]){const p=generateSecretCode(s,pool,seed);assert.deepEqual(validateSecretCode(p.data,p.answer),[]);assert.deepEqual(generateSecretCode(s,pool,seed),p);assert.equal(p.data.hints.length,s.revealed);assert.equal(new Set(p.answer.alphabet).size,26);}}
+ for(const level of ["Easy","Medium","Hard","Expert"]){const s=secretCodePreset(level);for(const seed of [0,-125,777]){const p=generateSecretCode(s,pool,seed);assert.deepEqual(validateSecretCode(p.data,p.answer),[]);assert.deepEqual(generateSecretCode(s,pool,seed),p);assert.equal(p.data.hints.length,s.revealed);const used=new Set(p.answer.words.flatMap(row=>[...row.word]));assert.ok(p.data.hints.every(h=>used.has(h.letter)));assert.equal(new Set(p.answer.alphabet).size,26);}}
 });
 test("Secret Code rejects changed cipher, forged solution and mismatched hints",()=>{
  const p=generateSecretCode(secretCodePreset("Medium"),pool,322);
