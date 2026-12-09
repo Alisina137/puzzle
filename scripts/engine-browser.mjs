@@ -39,7 +39,7 @@ try{
  await api("/api/wordlists/"+listId,{method:"PUT",data:{words:["CHANGED"]}},404);
  await api("/api/wordlists/"+listId,{method:"DELETE"},404);
  const legacyAfter=await prisma.customWordList.findUniqueOrThrow({where:{id:legacy.id}});assert.deepEqual(legacyAfter.words,legacy.words);
- await page.goto(origin+"/generators");await page.getByRole("link",{name:"Create puzzle",exact:true}).click();
+ await page.goto(origin+"/generators");await page.getByRole("link",{name:"Create puzzle",exact:true}).first().click();
  await page.getByLabel("Difficulty",{exact:true}).selectOption("Easy");await page.getByLabel("Word source",{exact:true}).selectOption("resource");await page.getByLabel("Resource",{exact:true}).selectOption(listId);
  await page.getByLabel("Seed (optional)").fill("-42");
  await page.getByRole("button",{name:"Generate preview",exact:true}).click();await page.getByText(/Verified unique word paths/).waitFor();
