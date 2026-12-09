@@ -12,7 +12,7 @@ export class StudioExportError extends Error{constructor(message:string,public s
 const requireHash=(b:Buffer)=>createHash("sha256").update(b).digest("hex");
 const json=(x:unknown)=>JSON.parse(JSON.stringify(x)) as Prisma.InputJsonValue;
 type FileInfo={kind:"interior"|"answers";name:string;bytes:number;sha256:string};
-type Snapshot={studio:1;keyDigest:string;preflight:string;plan:DocumentPlan;files:FileInfo[];error?:string;lease?:string;started?:number};
+type Snapshot={studio:1;keyDigest:string;preflight:string;acknowledgedAt?:string;plan:DocumentPlan;files:FileInfo[];error?:string;lease?:string;started?:number};
 export function snapshotOf(value:unknown):Snapshot|null{const s=value as Snapshot|null;return s?.studio===1&&s.plan&&Array.isArray(s.files)?s:null;}
 function defaultLayout(value:unknown):LayoutPlan{const legacy=projectLayout(value);return {...classic,size:legacy?.pageSize??"A4",answers:legacy?.solutionPlacement??"back"};}
 export async function currentPlan(owner:string,id:string,override?:LayoutPlan){
@@ -37,7 +37,7 @@ export async function createStudioExport(owner:string,bookId:string,revision:str
  const plan=compose(source,stored.success?stored.data:defaultLayout(b.generationSettings));
  if(digest(plan)!==token)throw new StudioExportError("Stale preflight: run checks again");
  if(plan.errors.length||plan.warnings.length&&!acknowledged)throw new StudioExportError("Resolve blockers and acknowledge warnings before export");
- const options:Snapshot={studio:1,keyDigest,preflight:token,plan,files:[]};
+ const options:Snapshot={studio:1,keyDigest,preflight:token,...(acknowledged?{acknowledgedAt:new Date().toISOString()}:{}),plan,files:[]};
  await tx.export.create({data:{id,bookId,userId:owner,format:"studio-pdf",status:"pending",preflightPassed:true,preflightErrors:[],preflightWarnings:json(plan.warnings),options:json(options)}});});
  return id;
 }
@@ -60,7 +60,7 @@ export async function runStudioExport(owner:string,id:string,retry=false){
  }catch{for(const file of created)await fs.unlink(file).catch(()=>{});await prisma.export.updateMany({where:{id,userId:owner,status:"processing",options:{equals:json(claimed)}},data:{status:"failed",options:json({...snapshot,error:"Rendering or local storage failed. Retry the retained snapshot."})}}).catch(()=>{});return await record(owner,id);}
 }
 async function fileAvailable(id:string,f:FileInfo){try{const info=await fs.lstat(filePath(id,f.name));return info.isFile()&&!info.isSymbolicLink()&&info.size===f.bytes&&requireHash(await fs.readFile(filePath(id,f.name)))===f.sha256;}catch{return false;}}
-export async function studioDetails(owner:string,id:string){const row=await record(owner,id),s=snapshotOf(row.options);if(!s)return {id:row.id,bookId:row.bookId,status:row.status,format:row.format,createdAt:row.createdAt,files:[],legacy:true};const files=await Promise.all(s.files.map(async f=>({kind:f.kind,bytes:f.bytes,available:await fileAvailable(id,f)})));return {id:row.id,bookId:row.bookId,status:row.status==="completed"&&files.some(f=>!f.available)?"expired":row.status,format:row.format,title:s.plan.title,revision:s.plan.revision,layout:s.plan.layout,pageCount:s.plan.pages.length,answerPageCount:s.plan.answerPages.length,width:s.plan.width,height:s.plan.height,createdAt:row.createdAt,completedAt:row.completedAt,files,errors:s.plan.errors,warnings:s.plan.warnings,error:s.error,legacy:false};}
+export async function studioDetails(owner:string,id:string){const row=await record(owner,id),s=snapshotOf(row.options);if(!s)return {id:row.id,bookId:row.bookId,status:row.status,format:row.format,createdAt:row.createdAt,files:[],legacy:true};const files=await Promise.all(s.files.map(async f=>({kind:f.kind,bytes:f.bytes,available:await fileAvailable(id,f)})));return {id:row.id,bookId:row.bookId,status:row.status==="completed"&&files.some(f=>!f.available)?"expired":row.status,format:row.format,title:s.plan.title,revision:s.plan.revision,layout:s.plan.layout,pageCount:s.plan.pages.length,answerPageCount:s.plan.answerPages.length,width:s.plan.width,height:s.plan.height,createdAt:row.createdAt,completedAt:row.completedAt,files,errors:s.plan.errors,warnings:s.plan.warnings,acknowledgedAt:s.acknowledgedAt,error:s.error,legacy:false};}
 export async function downloadStudio(owner:string,id:string,kind:string){const row=await record(owner,id),s=snapshotOf(row.options);if(!s||row.status!=="completed")throw new StudioExportError("Export not ready");const f=s.files.find(f=>f.kind===kind);if(!f||!await fileAvailable(id,f))throw new StudioExportError("File missing; retry this snapshot",404);const buffer=await fs.readFile(filePath(id,f.name));if(requireHash(buffer)!==f.sha256||buffer.subarray(0,5).toString()!=="%PDF-"||!buffer.subarray(-1024).includes(Buffer.from("%%EOF")))throw new StudioExportError("File integrity check failed; retry snapshot");return {buffer,title:s.plan.title+(kind==="answers"?" answers":"")};}
 
 export async function removeStudioFiles(owner:string,id:string){

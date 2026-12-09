@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import {toast} from 'sonner';
+import Link from 'next/link';
 import {
   Download,
   Loader2,
@@ -15,7 +16,7 @@ interface Export {
   id: string;
   bookId: string;
   format: string;
-  status: 'pending' | 'processing' | 'completed' | 'failed';
+  status: 'pending' | 'processing' | 'completed' | 'failed' | 'expired' | 'blocked';
   url?: string;
   filesize?: number;
   createdAt: string;
@@ -196,7 +197,7 @@ export function ExportsList({ bookId }: ExportsListProps) {
 
             <div>
               <p className="text-sm font-medium text-gray-800">
-                Export #{exp.id.slice(0, 8)}
+                {exp.format==='studio-pdf'?'Studio PDF':'Legacy PDF'} · #{exp.id.slice(0, 8)}
               </p>
 
               <p className="text-xs text-gray-400">
@@ -214,7 +215,8 @@ export function ExportsList({ bookId }: ExportsListProps) {
               {getStatusText(exp.status)}
             </span>
 
-            {exp.status === 'completed' && (
+            {exp.format==='studio-pdf'&&<Link href={'/exports/'+exp.id} className="text-sm text-indigo-700 underline">Details</Link>}
+            {exp.status === 'completed' && exp.format!=='studio-pdf' && (
               <button
                 type="button"
                 onClick={() => handleDownload(exp.id)}

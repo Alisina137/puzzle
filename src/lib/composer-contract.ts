@@ -7,5 +7,5 @@ export const presets={classic,compact:{...classic,density:2,body:10,cellText:10}
 export type Box={x:number;y:number;w:number;h:number};
 export type RenderBlock={number:number;label:string;grid:string[][];words:string[];paths:{word:string;startRow:number;startCol:number;endRow:number;endCol:number}[];box:Box;gridX:number;gridY:number;cell:number;lines:string[];answer:boolean;versionId:string};
 export type Page={kind:"title"|"puzzles"|"answers";number:number;blocks:RenderBlock[];lines?:{text:string;size:number;y:number}[];marginLeft:number};
-export type DocumentPlan={width:number;height:number;layout:LayoutPlan;title:string;revision:string;pages:Page[];answerPages:Page[];errors:string[];warnings:string[];fontHash:string;profileVersion:1};
+export type DocumentPlan={width:number;height:number;layout:LayoutPlan;title:string;revision:string;pages:Page[];answerPages:Page[];errors:string[];warnings:string[];fontHash:string;sourceDigest:string;answerRefs:{number:number;versionId:string;digest:string}[];profileVersion:1};
 export const templateSchema=z.object({name:z.string().trim().min(1).max(100),description:z.string().max(500),layout:planSchema}).strict();

@@ -4,7 +4,7 @@ import path from "node:path";
 import {createHash} from "node:crypto";
 import {sizes,planSchema,type LayoutPlan,type DocumentPlan,type Page,type RenderBlock} from "@/lib/composer-contract";
 import {validateWordSearch} from "@/lib/book-integrity";
-export type SourceSlot={id:string;puzzleId:string;versionId:string;versionPuzzleId:string;number:number;data:unknown;answer:unknown;valid:boolean;type:string};
+export type SourceSlot={id:string;puzzleId:string;versionId:string;versionPuzzleId:string;number:number;data:unknown;answer:unknown;valid:boolean;type:string;qualityScore?:number};
 export type SourceBook={title:string;revision:string;count:number;status:string;rights:boolean;slots:SourceSlot[]};
 export const digest=(v:unknown)=>createHash("sha256").update(JSON.stringify(v)).digest("hex");
 export function fontBytes(){
@@ -23,12 +23,13 @@ type Grid={grid:string[][];words:string[];engine?:string;displayWords?:{display:
 type Paths={words:RenderBlock["paths"]};
 export function compose(book:SourceBook,input:LayoutPlan,font=fontBytes()):DocumentPlan{
  const layout=planSchema.parse(input),[width,height]=sizes[layout.size],errors:string[]=[],warnings:string[]=[];
- const result:DocumentPlan={width,height,layout,title:book.title,revision:book.revision,pages:[],answerPages:[],errors,warnings,fontHash:createHash("sha256").update(font).digest("hex"),profileVersion:1};
+ const result:DocumentPlan={width,height,layout,title:book.title,revision:book.revision,pages:[],answerPages:[],errors,warnings,fontHash:createHash("sha256").update(font).digest("hex"),sourceDigest:digest(book),answerRefs:book.slots.map(s=>({number:s.number,versionId:s.versionId,digest:digest(s.answer)})),profileVersion:1};
  if(!["ready","exported"].includes(book.status)||book.slots.length!==book.count||!book.count)errors.push("Project must be complete and ready.");
  if(!book.rights)errors.push("Resource rights review required.");
  if(layout.answers==="none")warnings.push("No answer pages will be included; canonical answers are still checked.");
  if(layout.purpose==="print"&&layout.answers==="separate")warnings.push("Separate answer file is not part of the printed interior.");
  if(layout.purpose==="print"&&(layout.size==="A4"||layout.size==="Letter"))warnings.push("Verify your publisher accepts this trim size.");
+ const low=book.slots.filter(s=>s.qualityScore!==undefined&&s.qualityScore<50).map(s=>s.number);if(low.length)warnings.push("Review low quality scores for puzzles "+low.join(", ")+".");
  const seen=new Set<string>();
  for(let i=0;i<book.slots.length;i++){const s=book.slots[i];const k=JSON.stringify((s.data as Grid)?.grid);if(s.number!==i+1||s.puzzleId!==s.versionPuzzleId||s.type!=="wordsearch"||!s.valid||validateWordSearch(s.data,s.answer).length)errors.push("Puzzle "+(i+1)+": invalid content, numbering or answer.");if(seen.has(k))errors.push("Puzzle "+(i+1)+": duplicate grid.");seen.add(k);}
  if(errors.length)return result;
