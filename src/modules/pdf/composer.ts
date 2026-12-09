@@ -55,7 +55,7 @@ export function compose(book:SourceBook,input:LayoutPlan,font=fontBytes()):Docum
  const cell=Math.floor(Math.min((bw-4)/grid[0].length,(bh-top-5)/grid.length,36)*100)/100;
  const minimum=maze?4:Math.max(layout.cellText*1.42,measure("W",layout.cellText)+4,lineH(layout.cellText)+2);
  if(cell<minimum)throw Error("Grid or word bank cannot fit at minimum readable size");
- page.blocks.push({...(maze?{maze:{cells:maze.cells,path:(a as unknown as MazeAnswer).path}}:{}),number:s.number,label:(answer?"Solution ":"Puzzle ")+s.number,grid,words,paths:answer?a.words:[],box:{x,y,w:bw,h:bh},gridX:x+(bw-grid[0].length*cell)/2,gridY:y+top,cell,lines,answer,versionId:s.versionId});
+ page.blocks.push({...(maze?{maze:{cells:maze.cells,path:(a as unknown as MazeAnswer).path}}:{}),number:s.number,label:(answer?"Solution ":"Puzzle ")+s.number,grid,words,paths:answer&&!maze?a.words:[],box:{x,y,w:bw,h:bh},gridX:x+(bw-grid[0].length*cell)/2,gridY:y+top,cell,lines,answer,versionId:s.versionId});
  }catch(e){errors.push("Page "+page.number+", puzzle "+s.number+": "+(e instanceof Error?e.message:"Layout does not fit")+". Choose fewer puzzles per page or a larger size.");}
  }};
  try{
