@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {spawn} from "node:child_process";
+import {once} from "node:events";
+import {setTimeout as sleep} from "node:timers/promises";
+import {pathToFileURL} from "node:url";
+import {readFile,mkdir} from "node:fs/promises";
+import path from "node:path";
+import bcrypt from "bcryptjs";
+import {PrismaClient} from "@prisma/client";
+import {preset,generateWordSearch,subSeed,normalizeEntries,validateStandard} from "../src/lib/engines/word-search.ts";
+import {signPreview,openPreview} from "../src/modules/generation/lab.service.ts";
+assert.equal(process.env.PUZZLE_TEST_ISOLATED,"1");assert.equal(process.env.DATABASE_URL,"postgresql://puzzle_test:local_ci_password@127.0.0.1:5432/puzzle_stabilization");assert.equal(process.env.REDIS_URL,"redis://127.0.0.1:6379/15");
+const prisma=new PrismaClient(),origin="http://127.0.0.1:3000",password="Disposable-engine-test-password";
+const {chromium}=await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href),browser=await chromium.launch();
+const context=await browser.newContext({viewport:{width:1440,height:900},acceptDownloads:true}),page=await context.newPage();let worker;
+const shots=process.env.STUDIO_SCREENSHOTS;await mkdir(shots,{recursive:true});
+const errors=[];page.on("pageerror",e=>errors.push(e.message));
+async function api(url,options={},expected=200,ctx=context){const r=await ctx.request.fetch(origin+url,options);assert.equal(r.status(),expected,url+" "+(r.ok()?"":(await r.text()).slice(0,200)));return r.json()}
+async function login(ctx,p){const email="engine-"+randomUUID()+"@example.test";const owner=await prisma.user.create({data:{email,name:"Engine test creator",password:await bcrypt.hash(password,10)}});await p.goto(origin+"/login");await p.locator("#login-email").fill(email);await p.locator("#login-password").fill(password);await p.getByRole("button",{name:"Sign In",exact:true}).click();await p.waitForURL(url=>url.pathname==="/dashboard");return owner;}
+async function waitFor(fn,message,ms=120000){const start=Date.now();while(Date.now()-start<ms){if(await fn())return;await sleep(200)}throw Error(message)}
+const words=["TIGER","GIRAFFE","PANDA","WHALE","DOLPHIN","MONKEY","RABBIT","ZEBRA","FALCON","PARROT","OTTER","BISON","CAMEL","MOOSE","HORSE","LION","ELEPHANT","TURTLE","OCTOPUS","BADGER"];
+const resource={kind:"word-lists",name:"Engine test list",description:"Own vocabulary",category:"Nature",tags:[],locale:"en",rights:{kind:"own",note:"Disposable test entries",attested:true},words,strip:false,listIds:[]};
+const layout={pageSize:"A4",solutionPlacement:"back"};
+const post=(url,data,expected=200)=>api(url,{method:"POST",data},expected);
+const patch=(url,data,expected=200)=>api(url,{method:"PATCH",data},expected);
+try{
+ await api("/api/library",{},401);const owner=await login(context,page);
+ const legacy=await prisma.customWordList.create({data:{userId:owner.id,name:"Legacy unchanged",words:["OLD","WORD"],isPublic:false}});
+ await page.goto(origin+"/library?tab=word-lists");await page.getByRole("link",{name:"New word list",exact:true}).click();
+ await page.getByLabel("Resource name").fill(resource.name);await page.getByLabel("Rights status").selectOption("own");await page.getByLabel("Source or rights note").fill(resource.rights.note);await page.getByText("I confirm I have the right to use these words commercially.",{exact:true}).click();await page.getByRole("button",{name:"Content",exact:true}).click();
+ await page.getByLabel("Word entries").fill(words.join("\n")+"\nTiger\n123");
+ await page.getByText("20 valid · 1 duplicates · 1 rejected",{exact:true}).waitFor();
+ await page.getByRole("button",{name:"Keep valid unique entries"}).click();await page.getByRole("button",{name:"Save resource",exact:true}).click();
+ await page.waitForURL(u=>u.pathname.startsWith("/library/word-lists/")&&!u.pathname.endsWith("/new"));const listId=new URL(page.url()).pathname.split("/").at(-1);
+ const savedList=await api("/api/library/"+listId);assert.deepEqual(savedList.words,words);assert.equal(savedList.input.rights.attested,true);
+ await page.screenshot({path:path.join(shots,"p03-library.png"),fullPage:true});
+ await post("/api/library",{...resource,words:["TIGER","tiger","123"]},400);
+ await api("/api/wordlists/"+listId,{method:"PUT",data:{words:["CHANGED"]}},404);
+ await api("/api/wordlists/"+listId,{method:"DELETE"},404);
+ const legacyAfter=await prisma.customWordList.findUniqueOrThrow({where:{id:legacy.id}});assert.deepEqual(legacyAfter.words,legacy.words);
+ await page.goto(origin+"/generators");await page.getByRole("link",{name:"Create puzzle",exact:true}).click();
+ await page.getByLabel("Difficulty",{exact:true}).selectOption("Easy");await page.getByLabel("Word source",{exact:true}).selectOption("resource");await page.getByLabel("Resource",{exact:true}).selectOption(listId);
+ await page.getByLabel("Seed (optional)").fill("-42");
+ await page.getByRole("button",{name:"Generate preview",exact:true}).click();await page.getByText(/Verified unique word paths/).waitFor();
+ await page.getByRole("button",{name:"Show solution",exact:true}).click();await page.screenshot({path:path.join(shots,"p03-lab.png"),fullPage:true});
+ const config={settings:preset("Easy"),source:{type:"resource",id:listId},seed:-42,batch:1,audience:"Adults",difficulty:"Easy"};
+ const preview=await post("/api/generators/word-search/preview",config);
+ const second=await post("/api/generators/word-search/preview",config);assert.deepEqual(preview.items,second.items);assert.deepEqual(validateStandard(preview.items[0].data,preview.items[0].answer),[]);
+ const expired={...openPreview(preview.token,owner.id),expires:Date.now()-1};assert.throws(()=>openPreview(signPreview(expired),owner.id),/expired/);
+ await post("/api/generators/word-search/save",{token:signPreview(expired),title:"Expired",layout},409);
+ await post("/api/generators/word-search/save",{token:preview.token.slice(0,-5)+"AAAAA",title:"Tampered",layout},409);
+ const foreign=await browser.newContext(),other=await foreign.newPage();await login(foreign,other);
+ await api("/api/library/"+listId,{},404,foreign);
+ await api("/api/generators/word-search/save",{method:"POST",data:{token:preview.token,title:"Foreign",layout}},409,foreign);await foreign.close();
+ await page.getByRole("button",{name:"Save worksheet",exact:true}).click();await page.waitForURL(u=>u.pathname.startsWith("/projects/lab-"));const id=new URL(page.url()).pathname.split("/").at(-1);
+ const book=await prisma.book.findUniqueOrThrow({where:{id},include:{bookPuzzles:{include:{puzzleVersion:true,solution:true}}}});assert.deepEqual(book.bookPuzzles[0].puzzleVersion.data.grid,preview.items[0].data.grid);assert.deepEqual(book.bookPuzzles[0].solution.data,preview.items[0].answer);
+ const saved=await post("/api/generators/word-search/save",{token:preview.token,title:"Exact preview",layout},201);const repeat=await post("/api/generators/word-search/save",{token:preview.token,title:"Exact preview",layout},201);assert.equal(saved.id,repeat.id);
+ const pdf=await context.request.post(origin+"/api/books/"+id+"/export",{data:{...layout,includeSolutions:true}});assert.equal(pdf.status(),200);assert.equal((await pdf.body()).subarray(0,5).toString(),"%PDF-");
+ const unreviewed=await post("/api/generators/word-search/preview",{...config,source:{type:"paste",words,rights:{kind:"unreviewed",note:"",attested:false}}});assert.equal(unreviewed.rightsApproved,false);const blocked=await post("/api/generators/word-search/save",{token:unreviewed.token,title:"Blocked rights",layout},201);await post("/api/books/"+blocked.id+"/export",{...layout,includeSolutions:true},409);
+ const projectInput={title:"Frozen job",theme:"animals",targetAudience:"Adults",difficultyLevel:"Easy",puzzleCount:2,productType:"book",layout,engine:{settings:preset("Easy"),source:{type:"resource",id:listId},seed:73}};
+ const project=await post("/api/projects",{key:randomUUID(),input:projectInput},201);await post("/api/books/"+project.id+"/generate",undefined);
+ const updated=await patch("/api/library/"+listId,{input:{...resource,words:["ALPHA","BRAVO","CHARLIE","DELTA","ECHO","FOXTROT","GOLF"]},archive:false});assert.equal(updated.revision,2);assert.deepEqual((await api("/api/library/"+listId)).words,words);
+ await post("/api/generators/word-search/preview",config,409);
+ worker=spawn(process.execPath,["--import","tsx","src/workers/generation.worker.ts"],{stdio:"inherit",env:process.env});
+ await waitFor(async()=> (await prisma.book.findUnique({where:{id:project.id}})).status==="ready","Frozen job did not finish");
+ const generated=await prisma.book.findUniqueOrThrow({where:{id:project.id},include:{bookPuzzles:{include:{puzzleVersion:true,solution:true},orderBy:{position:"asc"}}}});
+ for(let i=0;i<2;i++){const p=generated.bookPuzzles[i];const expected=generateWordSearch(preset("Easy"),normalizeEntries(words).entries,subSeed(73,i,0));assert.deepEqual(p.puzzleVersion.data.grid,expected.data.grid);assert.deepEqual(validateStandard(p.puzzleVersion.data,p.solution.data),[]);}
+ assert.deepEqual(errors,[]);console.log("PASS Phase 03: library import and normalization, private revisions, legacy resource isolation, deterministic preview, exact save, token expiry/tamper/ownership, real PDF, rights block, queued resource snapshot and worker");
+}finally{if(worker&&worker.exitCode===null&&worker.signalCode===null){const exited=once(worker,"exit");worker.kill("SIGTERM");await Promise.race([exited,sleep(8000)]);if(worker.exitCode===null&&worker.signalCode===null){worker.kill("SIGKILL");await exited;}}await browser.close();await prisma.$disconnect();}

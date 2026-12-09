@@ -153,7 +153,7 @@ export class WordListService {
   static async getPublicWordLists() {
     try {
       const wordLists = await prisma.customWordList.findMany({
-        where: { isPublic: true,NOT:{description:{startsWith:resourcePrefix}} },
+        where: { isPublic: true,OR:[{description:null},{NOT:{description:{startsWith:resourcePrefix}}}] },
         orderBy: {
           createdAt: "desc",
         },
