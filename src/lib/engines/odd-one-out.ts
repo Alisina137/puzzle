@@ -38,11 +38,11 @@ export function generateOdd(settings:OddSettings,_source:unknown,seed:number){
  for(let attempt=0;rows.length<s.rows&&attempt<500;attempt++){
   const rule:OddRule=s.mode==="mixed"?pick(rules):s.mode,base:OddSymbol={shape:pick(shapes),fill:pick(fills),dots:pick(dots)},odd=Math.floor(rng()*s.choices);
   const other:OddSymbol={...base};if(rule==="shape")other.shape=pick(shapes.filter(x=>x!==base.shape));else if(rule==="fill")other.fill=pick(fills.filter(x=>x!==base.fill));else other.dots=pick(dots.filter(x=>x!==base.dots));
-  const choices=Array.from({length:s.choices},(_,i)=>{const v:OddSymbol={...(i===odd?other:base)};if(level>=2){if(rule!=="shape")v.shape=pick(shapes);if(rule!=="fill")v.fill=pick(fills);if(rule!=="dots")v.dots=pick(dots);}else if(level===1&&rule!=="dots")v.dots=base.dots;return v;});
+  const choices=Array.from({length:s.choices},(_,i)=>{const v:OddSymbol={...(i===odd?other:base)};if(level>=2){if(rule!=="shape")v.shape=pick(shapes);if(rule!=="fill")v.fill=pick(fills);if(rule!=="dots")v.dots=pick(dots);}else if(level===1){if(rule==="dots")v.shape=pick(shapes);else v.dots=pick(dots);}return v;});
   const row={rule,choices},key=JSON.stringify([rule,choices.map(v=>[v.shape,v.fill,v.dots])]);if(seen.has(key)||solveOddRow(row)!==odd)continue;seen.add(key);rows.push(row);indices.push(odd);
  }
  if(rows.length!==s.rows)throw Error("Unable to create distinct comparison rows");const data:OddPayload={engine:"odd-one-out",version:1,seed,settings:s,rows},answer={indices};const errors=validateOdd(data,answer);if(errors.length)throw Error(errors.join("; "));
- return {data,answer,difficultyScore:{score:Math.min(100,20+level*18+s.choices*3),label:s.difficulty,breakdown:{rows:s.rows,choices:s.choices,rule:s.mode,nuisanceVariation:level>=2}},qualityScore:100};
+ return {data,answer,difficultyScore:{score:Math.min(100,20+level*18+s.choices*3),label:s.difficulty,breakdown:{rows:s.rows,choices:s.choices,rule:s.mode,nuisanceVariation:level>=1}},qualityScore:100};
 }
 // Identical normalized geometry shared by the SVG and PDF renderers.
 export function oddShapePoints(shape:OddSymbol["shape"]):[number,number][]{
