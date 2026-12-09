@@ -50,7 +50,10 @@ try{
   await api("/api/generators/phase07/preview",{method:"POST",data:{engine,settings,source:{type:"resource",id:randomUUID()},seed}},404);
   await page.getByRole("button",{name:"Create "+label+" project"}).click();
   await page.waitForURL(u=>u.pathname==="/projects/new");
+  await page.getByLabel("Project title").waitFor();
+  await until(async()=>Boolean((await page.getByLabel("Project title").inputValue()).trim()),"Wizard recipe/title did not hydrate");
   await page.getByRole("button",{name:"Continue",exact:true}).click();
+  await page.getByLabel("Puzzle engine").waitFor();
   assert.equal(await page.getByLabel("Puzzle engine").inputValue(),engine);
   assert.equal(await page.getByLabel("Difficulty").inputValue(),"Easy");
   await page.screenshot({path:path.join(shots,"p07-"+engine+"-wizard.png"),fullPage:true});
