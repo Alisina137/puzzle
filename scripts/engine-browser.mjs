@@ -40,7 +40,7 @@ try{
  await api("/api/wordlists/"+listId,{method:"DELETE"},404);
  const legacyAfter=await prisma.customWordList.findUniqueOrThrow({where:{id:legacy.id}});assert.deepEqual(legacyAfter.words,legacy.words);
  await page.goto(origin+"/generators");await page.getByRole("link",{name:"Create puzzle",exact:true}).click();
- await page.getByLabel("Difficulty",{exact:true}).selectOption("Easy");await page.getByLabel("Word source",{exact:true}).selectOption("resource");await page.getByRole("option",{name:/Engine test list/}).waitFor();await page.getByLabel("Resource",{exact:true}).selectOption(listId);
+ await page.getByLabel("Difficulty",{exact:true}).selectOption("Easy");await page.getByLabel("Word source",{exact:true}).selectOption("resource");await page.getByLabel("Resource",{exact:true}).selectOption(listId);
  await page.getByLabel("Seed (optional)").fill("-42");
  await page.getByRole("button",{name:"Generate preview",exact:true}).click();await page.getByText(/Verified unique word paths/).waitFor();
  await page.getByRole("button",{name:"Show solution",exact:true}).click();await page.screenshot({path:path.join(shots,"p03-lab.png"),fullPage:true});
@@ -59,13 +59,27 @@ try{
  const pdf=await context.request.post(origin+"/api/books/"+id+"/export",{data:{...layout,includeSolutions:true}});assert.equal(pdf.status(),200);assert.equal((await pdf.body()).subarray(0,5).toString(),"%PDF-");
  const unreviewed=await post("/api/generators/word-search/preview",{...config,source:{type:"paste",words,rights:{kind:"unreviewed",note:"",attested:false}}});assert.equal(unreviewed.rightsApproved,false);const blocked=await post("/api/generators/word-search/save",{token:unreviewed.token,title:"Blocked rights",layout},201);await post("/api/books/"+blocked.id+"/export",{...layout,includeSolutions:true},409);
  const blockedBook=await prisma.book.findUniqueOrThrow({where:{id:blocked.id}});await patch("/api/projects/"+blocked.id+"/rights",{revision:blockedBook.updatedAt.toISOString(),rights:{kind:"unreviewed",note:"",attested:false}},400);await patch("/api/projects/"+blocked.id+"/rights",{revision:blockedBook.updatedAt.toISOString(),rights:resource.rights});const approved=await context.request.post(origin+"/api/books/"+blocked.id+"/export",{data:{...layout,includeSolutions:true}});assert.equal(approved.status(),200);
- const projectInput={title:"Frozen job",theme:"animals",targetAudience:"Adults",difficultyLevel:"Easy",puzzleCount:2,productType:"book",layout,engine:{settings:preset("Easy"),source:{type:"resource",id:listId},seed:73}};
+ const projectInput={title:"Frozen job",theme:"animals",targetAudience:"Adults",difficultyLevel:"Easy",puzzleCount:10,productType:"book",layout,engine:{settings:preset("Easy"),source:{type:"resource",id:listId},seed:73}};
  const project=await post("/api/projects",{key:randomUUID(),input:projectInput},201);await post("/api/books/"+project.id+"/generate",undefined);
  const updated=await patch("/api/library/"+listId,{input:{...resource,words:["ALPHA","BRAVO","CHARLIE","DELTA","ECHO","FOXTROT","GOLF"]},archive:false});assert.equal(updated.revision,2);assert.deepEqual((await api("/api/library/"+listId)).words,words);
  await post("/api/generators/word-search/preview",config,409);
  worker=spawn(process.execPath,["--import","tsx","src/workers/generation.worker.ts"],{stdio:"inherit",env:process.env});
  await waitFor(async()=> (await prisma.book.findUnique({where:{id:project.id}})).status==="ready","Frozen job did not finish");
  const generated=await prisma.book.findUniqueOrThrow({where:{id:project.id},include:{bookPuzzles:{include:{puzzleVersion:true,solution:true},orderBy:{position:"asc"}}}});
- for(let i=0;i<2;i++){const p=generated.bookPuzzles[i];const expected=generateWordSearch(preset("Easy"),normalizeEntries(words).entries,subSeed(73,i,0));assert.deepEqual(p.puzzleVersion.data.grid,expected.data.grid);assert.deepEqual(validateStandard(p.puzzleVersion.data,p.solution.data),[]);}
+ for(let i=0;i<10;i++){const p=generated.bookPuzzles[i];const expected=generateWordSearch(preset("Easy"),normalizeEntries(words).entries,subSeed(73,i,0));assert.deepEqual(p.puzzleVersion.data.grid,expected.data.grid);assert.deepEqual(validateStandard(p.puzzleVersion.data,p.solution.data),[]);}
+ assert.equal(generated.bookPuzzles.length,10);
+ const bookUrl="/api/books/"+project.id;
+ const first=generated.bookPuzzles[0],last=generated.bookPuzzles[9];
+ const versionUrl="/api/projects/"+project.id+"/puzzles/"+first.id+"/versions";
+ const current=await api("/api/projects/"+project.id);
+ const candidate=await post(versionUrl,{action:"prepare",revision:current.updatedAt});
+ assert.deepEqual(validateStandard(candidate.data,candidate.answer),[]);
+ await post(versionUrl,{action:"accept",id:candidate.id,revision:current.updatedAt});
+ const refreshed=await api("/api/projects/"+project.id);
+ await patch(bookUrl+"/puzzles/reorder",{order:[last.id,...generated.bookPuzzles.slice(0,9).map(p=>p.id)],revision:refreshed.updatedAt});
+ const final=await prisma.book.findUniqueOrThrow({where:{id:project.id},include:{bookPuzzles:{include:{puzzleVersion:true,solution:true},orderBy:{position:"asc"}}}});assert.equal(final.bookPuzzles[0].id,last.id);assert.equal(final.bookPuzzles[1].puzzleVersionId,candidate.versionId);for(const p of final.bookPuzzles)assert.deepEqual(validateStandard(p.puzzleVersion.data,p.solution.data),[]);
+ for(const pageSize of ["A4","Letter"]){const pdf=await context.request.post(origin+bookUrl+"/export",{data:{pageSize,solutionPlacement:"after",includeSolutions:true}});assert.equal(pdf.status(),200);const bytes=await pdf.body();assert.equal(bytes.subarray(0,5).toString(),"%PDF-");assert.ok((bytes.toString("latin1").match(/\\/Type\\s*\\/Page\\b/g)||[]).length>=21);}
+ await page.setViewportSize({width:390,height:844});await page.goto(origin+"/generators/word-search");await page.getByRole("button",{name:"Generate preview",exact:true}).waitFor();assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),"Lab overflow");
+ await page.screenshot({path:path.join(shots,"p03-phone-lab.png"),fullPage:true});
  assert.deepEqual(errors,[]);console.log("PASS Phase 03: library import and normalization, private revisions, legacy resource isolation, deterministic preview, exact save, token expiry/tamper/ownership, real PDF, rights block, queued resource snapshot and worker");
 }finally{if(worker&&worker.exitCode===null&&worker.signalCode===null){const exited=once(worker,"exit");worker.kill("SIGTERM");await Promise.race([exited,sleep(8000)]);if(worker.exitCode===null&&worker.signalCode===null){worker.kill("SIGKILL");await exited;}}await browser.close();await prisma.$disconnect();}

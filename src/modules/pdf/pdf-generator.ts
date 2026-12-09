@@ -291,6 +291,7 @@ export class PDFGenerator {
 
     doc.moveDown(0.75);
 
+    if(raw?.engine==="word-search"&&this.calculateCellSize(doc,grid.length,grid[0]?.length||0)<72*0.20)throw new ExportIntegrityError("Word Search grid is too dense for the selected page; use fewer words or a larger format.");
     this.drawGrid(doc, lower?grid.map(row=>row.map(c=>c.toLowerCase())):grid);
 
     doc.moveDown(0.5);
