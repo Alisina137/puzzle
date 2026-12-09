@@ -19,7 +19,7 @@ const shots=process.env.STUDIO_SCREENSHOTS;await mkdir(shots,{recursive:true});l
 async function api(url,options={},status=200){const r=await context.request.fetch(origin+url,options);assert.equal(r.status(),status,url+" "+(r.ok()?"":(await r.text()).slice(0,400)));return r.json()}
 async function until(fn,message,limit=120000){const start=Date.now();while(Date.now()-start<limit){const found=await fn();if(found)return found;await sleep(250)}throw Error(message)}
 try{
- await api("/api/generators/kakuro/preview",{method:"POST",data:{settings:{size:4,difficulty:"Easy",symmetric:true},seed:33}},401);
+ await api("/api/generators/kakuro/preview",{method:"POST",data:{settings:{size:5,difficulty:"Easy",symmetric:true},seed:33}},401);
  const email="kakuro-"+randomUUID()+"@example.test",password="Disposable-kakuro-password",owner=await prisma.user.create({data:{email,name:"Kakuro tester",password:await bcrypt.hash(password,10)}});
  await page.goto(origin+"/login");await page.locator("#login-email").fill(email);await page.locator("#login-password").fill(password);await page.getByRole("button",{name:"Sign In",exact:true}).click();await page.waitForURL(u=>u.pathname==="/dashboard");
  worker=spawn(process.execPath,["--import","tsx","src/workers/generation.worker.ts"],{stdio:"inherit",env:process.env});
@@ -33,8 +33,8 @@ try{
   const a=await api("/api/generators/kakuro/preview",{method:"POST",data:{settings,seed}});
   const b=await api("/api/generators/kakuro/preview",{method:"POST",data:{settings,seed}});
   assert.deepEqual(a.data,b.data);assert.deepEqual(a.answer,b.answer);assert.deepEqual(validateKakuro(a.data,a.answer),[]);assert.equal(solveKakuro(a.data.grid).count,1);
-  await api("/api/generators/kakuro/preview",{method:"POST",data:{settings:{...settings,size:5},seed}},400);
-  const badInput={title:"Invalid Kakuro size",theme:"animals",targetAudience:"Adults",difficultyLevel:difficulty,puzzleCount:1,productType:"worksheet",layout:{pageSize:"A4",solutionPlacement:"back"},engine:{type:"kakuro",settings:{...settings,size:5},seed}};
+  await api("/api/generators/kakuro/preview",{method:"POST",data:{settings:{...settings,size:6},seed}},400);
+  const badInput={title:"Invalid Kakuro size",theme:"animals",targetAudience:"Adults",difficultyLevel:difficulty,puzzleCount:1,productType:"worksheet",layout:{pageSize:"A4",solutionPlacement:"back"},engine:{type:"kakuro",settings:{...settings,size:6},seed}};
   await api("/api/projects",{method:"POST",data:{key:randomUUID(),input:badInput}},400);
   await page.getByRole("button",{name:"Create Kakuro project"}).click();await page.waitForURL(u=>u.pathname==="/projects/new");
   await page.getByLabel("Project title").waitFor();
