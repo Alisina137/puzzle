@@ -9,6 +9,7 @@ test("Crossword deterministic, connected and correct clues across difficulty pre
 test("Crossword answer tampering, clue corruption and disconnected cells fail",()=>{
  const a=generateCrossword(crosswordPreset("Medium"),pool,12);let d=structuredClone(a.data),answer=structuredClone(a.answer);
  answer.words[0].word="WRONG";assert.notDeepEqual(validateCrossword(d,answer),[]);
+ d=structuredClone(a.data);d.entries[0]=null;assert.notDeepEqual(validateCrossword(d,a.answer),[]);
  d=structuredClone(a.data);d.entries[0].number=99;assert.ok(validateCrossword(d,a.answer).length);
  d=structuredClone(a.data);d.entries[0].clue="FAKE";assert.ok(validateCrossword(d,a.answer).some(e=>e.includes("Clue")));
  d=structuredClone(a.data);d.grid[0][0]="Z";assert.notDeepEqual(validateCrossword(d,a.answer),[]);
