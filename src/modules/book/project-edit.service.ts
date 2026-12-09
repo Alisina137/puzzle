@@ -3,7 +3,7 @@ import {Prisma} from "@prisma/client";
 import {withOwnedBookLock} from "./book-lock";
 import {ProjectConflict,ProjectMissing} from "./project.service";
 import {editableStatus,mergeStudio,studioMetadata,type ProjectLayout} from "@/lib/project-contract";
-import {exactPermutation,validateWordSearch,isCompleteBook} from "@/lib/book-integrity";
+import {exactPermutation,validatePuzzleContent,isCompleteBook,puzzleContentIdentity} from "@/lib/book-integrity";
 export async function editProject(owner:string,id:string,input:{revision:string;title?:string;layout?:ProjectLayout;order?:string[];add?:number;remove?:string[]}){
  if(!await prisma.book.findFirst({where:{id,userId:owner},select:{id:true}}))throw new ProjectMissing("Project unavailable");
  return withOwnedBookLock(id,owner,async tx=>{
@@ -27,7 +27,7 @@ export async function editProject(owner:string,id:string,input:{revision:string;
     await tx.bookPuzzle.deleteMany({where:{bookId:id,id:{in:input.remove}}});
     await tx.regenerationRequest.updateMany({where:{bookId:id,status:"candidate",OR:input.remove.map(p=>({reason:{startsWith:"studio:"+p+":"}}))},data:{status:"discarded",processedAt:new Date()}});
     const remaining=links.filter(p=>order.includes(p.id));
-    const invalid=remaining.filter(p=>p.puzzleId!==p.puzzleVersion.puzzleId||p.solution?.isValid===false||validateWordSearch(p.puzzleVersion.data,p.solution?.data).length).length+remaining.length-new Set(remaining.map(p=>JSON.stringify((p.puzzleVersion.data as {grid?:unknown}).grid))).size;
+    const invalid=remaining.filter(p=>p.puzzleId!==p.puzzleVersion.puzzleId||p.solution?.isValid===false||validatePuzzleContent(p.puzzleVersion.data,p.solution?.data).length).length+remaining.length-new Set(remaining.map(p=>puzzleContentIdentity(p.puzzleVersion.data))).size;
     status=isCompleteBook(count,remaining.length,invalid)?"ready":"draft";
   }
   if(input.order||input.remove){
