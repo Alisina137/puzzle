@@ -7,11 +7,13 @@ async function main(){
   if(!process.env.DATABASE_URL)throw new Error("DATABASE_URL is required");
   const ids=process.argv.slice(2);
   const books=await prisma.book.findMany({
-    where:ids.length?{id:{in:ids}}:{},
+    where:ids.length?{id:{in:ids}}:{status:{in:["ready","exported"]}},
     select:{id:true,userId:true,puzzleCount:true,qualityReport:{select:{totalPuzzles:true,validPuzzles:true,verifiedSolutions:true,duplicates:true}}},
     orderBy:{id:"asc"}
   });
   if(!books.length||ids.some(id=>!books.some(b=>b.id===id)))throw new Error("No books or unknown requested book ID");
+  const notSelected=ids.length?0:await prisma.book.count({where:{status:{notIn:["ready","exported"]}}});
+  if(notSelected)console.log(JSON.stringify({notSelected,reason:"Draft, incomplete and archived projects excluded from default export verification; use explicit IDs for archived ready books."}));
   let passed=0,failed=0,puzzles=0,pages=0;
   for(const b of books){
     try{

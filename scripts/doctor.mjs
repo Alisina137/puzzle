@@ -27,9 +27,9 @@ const prisma = new PrismaClient({datasourceUrl:databaseUrl(process.env.DATABASE_
 try {
   await prisma.$queryRaw`SELECT 1`;
   console.log("PostgreSQL: PASS");
-  const books = await prisma.book.findMany({ select: { status: true, puzzleCount: true, _count: { select: { bookPuzzles: true } } } });
+  const books = await prisma.book.findMany({ select: { status: true, generationSettings:true, puzzleCount: true, _count: { select: { bookPuzzles: true } } } });
   console.log("Books across database:", books.length);
-  console.log("Book count mismatches:", books.filter(b => b.puzzleCount !== b._count.bookPuzzles).length);
+  console.log("Book count mismatches:", books.filter(b => {const status=b.status==="archived"?(b.generationSettings?._studio?.previousStatus??"archived"):b.status;return b.puzzleCount !== b._count.bookPuzzles&&!(b._count.bookPuzzles<b.puzzleCount&&["draft","pending","generating","failed","canceled","cancel-requested"].includes(status));}).length);
   // Verify the same relations used by the books API, without printing records.
   const sample = await prisma.book.findFirst({ include: { bookPuzzles: { select: { id: true } }, qualityReport: true } });
   console.log("Book library query: PASS" + (sample ? "" : " (empty database)"));

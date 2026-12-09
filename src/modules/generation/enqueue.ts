@@ -1,7 +1,7 @@
 import { generationQueue } from "@/lib/queue";
 import { withOwnedBookLock } from '@/modules/book/book-lock';
 import { liveJobStates } from "./job-lifecycle";
-import { randomUUID } from "node:crypto";
+import { randomUUID,createHash } from "node:crypto";
 async function enqueue(bookId:string,userId:string,repair=false,expectedJobId?:string){
  const selected=await withOwnedBookLock(bookId,userId,async tx=>{
    const b=await tx.book.findUniqueOrThrow({where:{id:bookId},include:{_count:{select:{bookPuzzles:true}}}});
@@ -12,10 +12,10 @@ async function enqueue(bookId:string,userId:string,repair=false,expectedJobId?:s
    if(expectedJobId){
      const old=await tx.generationJob.findFirst({where:{id:expectedJobId,bookId,status:{in:["failed","partial","canceled","blocked"]}}});
      if(!old)throw new Error("Job cannot be retried");
-     const retry=await tx.generationJob.findUnique({where:{id:"retry-"+old.id}});
+     const retry=await tx.generationJob.findUnique({where:{id:"retry-"+createHash("sha256").update(old.id).digest("hex").slice(0,48)}});
      if(retry)return retry;
    }
-   const j=await tx.generationJob.create({data:{id:expectedJobId?"retry-"+expectedJobId:randomUUID(),bookId,status:"queued",requestedCount:b.puzzleCount,generatedCount:b._count.bookPuzzles,validCount:b._count.bookPuzzles,log:{kind:"generation"}}});
+   const j=await tx.generationJob.create({data:{id:expectedJobId?"retry-"+createHash("sha256").update(expectedJobId).digest("hex").slice(0,48):randomUUID(),bookId,status:"queued",requestedCount:b.puzzleCount,generatedCount:b._count.bookPuzzles,validCount:b._count.bookPuzzles,log:{kind:"generation"}}});
    await tx.book.update({where:{id:bookId},data:{status:"pending"}});
    return j;
  });

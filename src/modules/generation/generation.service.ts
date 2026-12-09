@@ -64,7 +64,6 @@ async function persistCandidate(tx:Prisma.TransactionClient,candidate:Candidate,
 }
 
 async function saveCandidate(tx:Prisma.TransactionClient,bookId:string,candidate:Candidate,position:number,replaceId?:string) {
-  const data=candidate.data as unknown as Prisma.InputJsonValue;
   const answer=candidate.answer as unknown as Prisma.InputJsonValue;
   const {puzzle,version}=await persistCandidate(tx,candidate,true);
   const link=replaceId
@@ -87,7 +86,7 @@ export class GenerationService {
     const result:GenerationResult={bookId,totalPuzzles:0,generatedPuzzles:0,failedPuzzles:0,totalAttempts:0,errors:[],warnings:[],regeneratedPuzzles:0};
     const book=await withOwnedBookLock(bookId,userId,async tx=>{
       const current=await tx.book.findUniqueOrThrow({where:{id:bookId}});
-      if(!await ownsGeneration(tx,bookId,jobId))return current;
+      if(!await ownsGeneration(tx,bookId,jobId))return {...current,status:"inactive"};
       if(jobId)await tx.generationJob.update({where:{id:jobId},data:{status:"running",startedAt:new Date(),error:null}});
       return tx.book.update({where:{id:bookId},data:{status:"generating"}});
     });
