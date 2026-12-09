@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import { useParams, useRouter } from "next/navigation";
+import {projectLayout} from "@/lib/project-contract";
 import {loadPreferences} from "@/lib/studio-preferences";
 import {useSession} from "next-auth/react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
@@ -50,6 +51,8 @@ interface Book {
   title: string;
   theme: string;
   puzzleCount: number;
+  updatedAt?:string;
+  generationSettings?:unknown;
   status: string;
   qualityScore: number | null;
   createdAt: string;
@@ -163,9 +166,9 @@ export default function BookPage() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          pageSize: loadPreferences(studioSession?.user?.id||"").pageSize,
+          pageSize: (projectLayout(book?.generationSettings)||loadPreferences(studioSession?.user?.id||"")).pageSize,
           includeSolutions: true,
-          solutionPlacement: loadPreferences(studioSession?.user?.id||"").solutionPlacement,
+          solutionPlacement: (projectLayout(book?.generationSettings)||loadPreferences(studioSession?.user?.id||"")).solutionPlacement,
         }),
       });
 
@@ -220,14 +223,14 @@ export default function BookPage() {
     }
 
     const confirmed = window.confirm(
-      `Are you sure you want to delete "${book.title}"? This will permanently remove all puzzles and cannot be undone.`,
+      `Archive "${book.title}"? This will permanently remove all puzzles and cannot be undone.`,
     );
 
     if (!confirmed) {
       return;
     }
 
-    const toastId = toast.loading("Deleting book...");
+    const toastId = toast.loading("Archiving book...");
 
     setIsDeleting(true);
 
@@ -241,7 +244,7 @@ export default function BookPage() {
       }
 
       toast.dismiss(toastId);
-      toast.success("Book deleted successfully! 🗑️");
+      toast.success("Book archived successfully! 🗑️");
 
       router.push("/books");
     } catch (error: unknown) {
@@ -407,7 +410,7 @@ export default function BookPage() {
               ) : (
                 <>
                   <Trash2 size={18} />
-                  Delete
+                  Archive
                 </>
               )}
             </button>
@@ -473,7 +476,7 @@ export default function BookPage() {
           </div>
         </div>
 
-        {!["pending","generating","exporting"].includes(book.status)&&book.bookPuzzles.length!==book.puzzleCount&&<div role="alert" className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-4"><p>Requested {book.puzzleCount} puzzles, but {book.bookPuzzles.length} are saved. Review before export. No records will be removed automatically.</p><div className="flex flex-wrap gap-2">{book.bookPuzzles.length<book.puzzleCount&&<button type="button" onClick={retryGeneration} className="rounded-lg border border-amber-400 px-3 py-2">Fill missing puzzles</button>}{book.bookPuzzles.length>0&&<button type="button" onClick={acceptActualCount} className="rounded-lg border border-amber-400 px-3 py-2">Keep all saved puzzles</button>}</div></div>}
+        {!["pending","generating","exporting","archived","cancel-requested"].includes(book.status)&&book.bookPuzzles.length!==book.puzzleCount&&<div role="alert" className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-4"><p>Requested {book.puzzleCount} puzzles, but {book.bookPuzzles.length} are saved. Review before export. No records will be removed automatically.</p><div className="flex flex-wrap gap-2">{book.bookPuzzles.length<book.puzzleCount&&<button type="button" onClick={retryGeneration} className="rounded-lg border border-amber-400 px-3 py-2">Fill missing puzzles</button>}{book.bookPuzzles.length>0&&<button type="button" onClick={acceptActualCount} className="rounded-lg border border-amber-400 px-3 py-2">Keep all saved puzzles</button>}</div></div>}
         {(book.status === "pending" || book.status === "failed") && <button type="button" onClick={retryGeneration} className="rounded-lg border border-blue-300 bg-white px-4 py-2 text-blue-700">Retry generation</button>}
         {(book.status === "pending" ||
           book.status === "generating" ||

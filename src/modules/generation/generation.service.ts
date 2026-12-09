@@ -56,11 +56,17 @@ function createCandidate(book: Book, seen: Set<string>) {
 }
 type Candidate=NonNullable<ReturnType<typeof createCandidate>>;
 
+async function persistCandidate(tx:Prisma.TransactionClient,candidate:Candidate,active:boolean){
+ const data=candidate.data as unknown as Prisma.InputJsonValue;
+  const puzzle=await tx.puzzle.create({data:{type:"wordsearch",data,difficulty:candidate.difficultyScore.label.toLowerCase(),difficultyScore:candidate.difficultyScore.score,difficultyLabel:candidate.difficultyScore.label,qualityMetrics:candidate.difficultyScore.breakdown,qualityScore:candidate.qualityScore,fingerprint:candidate.fingerprint,validationStatus:"valid"}});
+  const version=await tx.puzzleVersion.create({data:{puzzleId:puzzle.id,versionNumber:1,data,isActive:active}});
+ return {puzzle,version};
+}
+
 async function saveCandidate(tx:Prisma.TransactionClient,bookId:string,candidate:Candidate,position:number,replaceId?:string) {
   const data=candidate.data as unknown as Prisma.InputJsonValue;
   const answer=candidate.answer as unknown as Prisma.InputJsonValue;
-  const puzzle=await tx.puzzle.create({data:{type:"wordsearch",data,difficulty:candidate.difficultyScore.label.toLowerCase(),difficultyScore:candidate.difficultyScore.score,difficultyLabel:candidate.difficultyScore.label,qualityMetrics:candidate.difficultyScore.breakdown,qualityScore:candidate.qualityScore,fingerprint:candidate.fingerprint,validationStatus:"valid"}});
-  const version=await tx.puzzleVersion.create({data:{puzzleId:puzzle.id,versionNumber:1,data,isActive:true}});
+  const {puzzle,version}=await persistCandidate(tx,candidate,true);
   const link=replaceId
     ? await tx.bookPuzzle.update({where:{id:replaceId},data:{puzzleId:puzzle.id,puzzleVersionId:version.id}})
     : await tx.bookPuzzle.create({data:{bookId,puzzleId:puzzle.id,puzzleVersionId:version.id,position,displayNumber:position+1}});
@@ -130,6 +136,31 @@ export class GenerationService {
     });
     try {if(!jobId||(await prisma.generationJob.findUnique({where:{id:jobId},select:{status:true}}))?.status==="completed")await QualityReportService.generateReport(bookId);}catch{console.warn("[Generation] Quality report unavailable; book data preserved");}
     return result;
+  }
+
+  static async prepareReplacement(bookId:string,linkId:string,userId:string,revision:string){
+    const book=await prisma.book.findFirst({where:{id:bookId,userId}});
+    if(!book||book.updatedAt.toISOString()!==revision)throw new Error("Project changed; refresh");
+    if(!["ready","exported","failed","canceled"].includes(book.status))throw new Error("Project is not editable");
+    const links=await prisma.bookPuzzle.findMany({where:{bookId},include:{puzzleVersion:true}});
+    const target=links.find(link=>link.id===linkId);
+    if(!target)throw new Error("Puzzle unavailable");
+    const seen=new Set(links.map(link=>hashGrid(link.puzzleVersion.data)));
+    let candidate:Candidate|null=null;
+    for(let i=0;i<12&&!candidate;i++)candidate=createCandidate(book,seen);
+    if(!candidate)throw new Error("No valid replacement found; original preserved");
+    const replacement=candidate;
+    return withOwnedBookLock(bookId,userId,async tx=>{
+      const current=await tx.book.findUniqueOrThrow({where:{id:bookId}});
+      if(current.updatedAt.toISOString()!==revision||!["ready","exported","failed","canceled"].includes(current.status))throw new Error("Project changed; refresh");
+      const link=await tx.bookPuzzle.findFirst({where:{id:linkId,bookId,puzzleVersionId:target.puzzleVersionId}});
+      if(!link)throw new Error("Puzzle changed; refresh");
+      const prefix="studio:"+linkId+":";
+      await tx.regenerationRequest.updateMany({where:{bookId,reason:{startsWith:prefix},status:"candidate"},data:{status:"discarded",processedAt:new Date()}});
+      const {puzzle,version}=await persistCandidate(tx,replacement,false);
+      const request=await tx.regenerationRequest.create({data:{bookId,puzzleId:link.puzzleId,newPuzzleId:puzzle.id,reason:prefix+link.puzzleVersionId,status:"candidate"}});
+      return {id:request.id,versionId:version.id,data:replacement.data,answer:replacement.answer};
+    });
   }
 
   static async regeneratePuzzle(bookId:string,puzzleId:string,userId:string) {

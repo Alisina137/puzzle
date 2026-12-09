@@ -18,9 +18,10 @@ export async function POST(
         { status: 401 }
       );
     }
-    const owned = await prisma.book.findFirst({where:{id:params.bookId,userId:session.user.id},select:{id:true}});
+    const owned = await prisma.book.findFirst({where:{id:params.bookId,userId:session.user.id},select:{id:true,status:true}});
     if (!owned) return NextResponse.json({success:false,error:"Book not found"},{status:404});
 
+    if(["pending","generating","cancel-requested","archived","exporting"].includes(owned.status))return NextResponse.json({error:"Project is read-only during active work or archive"},{status:409});
     const result = await RecommendationService.applyAllCriticalFixes(params.bookId);
     
     return NextResponse.json({

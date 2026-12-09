@@ -87,13 +87,13 @@ export default function BooksPage() {
   const handleDeleteBook = async (bookId: string, bookTitle: string) => {
     if (
       !confirm(
-        `Are you sure you want to delete "${bookTitle}"? This action cannot be undone.`,
+        `Archive "${bookTitle}"? You can restore it from Projects.`,
       )
     ) {
       return;
     }
 
-    const toastId = toast.loading("Deleting book...");
+    const toastId = toast.loading("Archiving book...");
 
     setDeletingBookId(bookId);
     try {
@@ -102,11 +102,11 @@ export default function BooksPage() {
       });
 
       if (!response.ok) {
-        throw new Error("Failed to delete book");
+        throw new Error("Failed to archive book");
       }
 
       toast.dismiss(toastId);
-      toast.success("Book deleted successfully! 🗑️");
+      toast.success("Book archived successfully! 🗑️");
 
       await fetchBooks();
     } catch (error) {
@@ -290,8 +290,8 @@ export default function BooksPage() {
                         }
                         disabled={deletingBookId === book.id}
                         className="p-3 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors opacity-100 disabled:opacity-50 disabled:cursor-not-allowed"
-                        title="Delete book"
-                        aria-label={'Delete ' + book.title}
+                        title="Archive book"
+                        aria-label={'Archive ' + book.title}
                       >
                         {deletingBookId === book.id ? (
                           <Loader2

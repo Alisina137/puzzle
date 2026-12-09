@@ -14,7 +14,7 @@ export async function PATCH(req:Request,{ params: routeParams }:{params:Promise<
   if(!parsed.success)return Response.json({error:'Explicit count confirmation required'},{status:400});
     const count=await withOwnedBookLock(params.bookId,session.user.id,async tx=>{
       const book=await tx.book.findUniqueOrThrow({where:{id:params.bookId},include:{bookPuzzles:{include:{puzzleVersion:true,puzzle:true,solution:true}}}});
-      if(['pending','generating','exporting'].includes(book.status))throw new Error('Wait until active work finishes');
+      if(['pending','generating','exporting','cancel-requested','archived'].includes(book.status))throw new Error('Wait until active work finishes');
       const links=book.bookPuzzles;
       if(book.puzzleCount!==parsed.data.expected||links.length!==parsed.data.actual)throw new Error('Book changed; reload before confirming');
       if(links.some(link=>link.puzzle.type!=='wordsearch'||link.puzzleVersion.puzzleId!==link.puzzleId||link.solution?.isValid===false||validateWordSearch(link.puzzleVersion.data,link.solution?.data).length>0))throw new Error('Fix invalid or missing solutions before confirming');
