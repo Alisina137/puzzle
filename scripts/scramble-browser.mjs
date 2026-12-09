@@ -38,7 +38,7 @@ try{
  await api("/api/generators/word-scramble/preview",{method:"POST",data:{settings,source:{type:"resource",id:randomUUID()},seed:941}},404);
  await page.getByRole("button",{name:"Create Word Scramble project"}).click();await page.waitForURL(u=>u.pathname==="/projects/new");
  await page.getByRole("button",{name:"Continue",exact:true}).click();
- assert.equal(await page.getByLabel("Puzzle engine").inputValue(),"word-scramble");
+ assert.equal(await page.getByLabel("Puzzle engine").inputValue(),"word-scramble");assert.equal(await page.getByLabel("Difficulty").inputValue(),"Easy");
  await page.screenshot({path:path.join(shots,"p06-scramble-wizard.png"),fullPage:true});
  const engine={type:"word-scramble",settings,source,seed:941};
  const input={title:"Verified Word Scramble Book",theme:"animals",targetAudience:"Adults",difficultyLevel:"Easy",puzzleCount:3,productType:"book",layout:{pageSize:"A4",solutionPlacement:"back"},engine};
