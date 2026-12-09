@@ -218,7 +218,7 @@ try{
   // deliberately slows inserts so the worker can be killed after a committed puzzle.
   await stopWorker();
   const crash=(await expectOk(a,"/api/books","POST",{...input,title:"Interrupted generation test",puzzleCount:12})).data.id;
-  await prisma.$executeRawUnsafe("CREATE FUNCTION ci_slow_puzzle() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN PERFORM pg_sleep(0.35); RETURN NEW; END $");
+  await prisma.$executeRawUnsafe("CREATE FUNCTION ci_slow_puzzle() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN PERFORM pg_sleep(0.35); RETURN NEW; END;'");
   await prisma.$executeRawUnsafe("CREATE TRIGGER ci_slow_puzzle BEFORE INSERT ON book_puzzles FOR EACH ROW EXECUTE FUNCTION ci_slow_puzzle()");
   try{
     startWorker();
