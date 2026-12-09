@@ -51,4 +51,4 @@ export function oddShapePoints(shape:OddSymbol["shape"]):[number,number][]{
  if(shape==="diamond")return [[.5,.08],[.92,.5],[.5,.92],[.08,.5]];
  return [];
 }
-export function oddDotCenters(symbol:OddSymbol):[number,number][]{return Array.from({length:symbol.dots},(_,i)=>[.5+(i-(symbol.dots-1)/2)*.13,symbol.shape==="triangle"?.62:.5]);}
+export function oddDotCenters(symbol:OddSymbol):[number,number][]{return Array.from({length:symbol.dots},(_,i)=>[.5+(i-(symbol.dots-1)/2)*.13,symbol.shape==="triangle" ? .62 : .5]);}
