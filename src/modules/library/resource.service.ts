@@ -24,7 +24,7 @@ export async function saveResource(owner:string,input:ResourceInput,previous?:st
  const entries=input.kind==="themes"?[...new Map(linked.map(e=>[e.normalized,e])).values()]:normalized.entries;
  return prisma.$transaction(async tx=>{
  await tx.$queryRaw`SELECT id FROM users WHERE id=${owner} FOR UPDATE`;
- let root=randomUUID(),revision=1;
+ let root:string=randomUUID(),revision=1;
  if(previous){const row=await tx.customWordList.findFirst({where:{id:previous,userId:owner}});const old=decode(row?.description??null);if(!old)throw new ResourceError("Resource unavailable",404);const all=await tx.customWordList.findMany({where:{userId:owner,description:{startsWith:resourcePrefix}},select:{description:true}});if(all.some(r=>{const m=decode(r.description);return m?.root===old.root&&m.revision>old.revision}))throw new ResourceError("Resource changed; reopen latest revision",409);if(old.input.kind!==input.kind)throw new ResourceError("Cannot change resource kind");root=old.root;revision=old.revision+1;}
  const meta:Meta={input:{...input,rights:approved?input.rights:{...input.rights,attested:false}},root,revision,archived:archive,date:new Date().toISOString()};
  const row=await tx.customWordList.create({data:{userId:owner,name:input.name,description:resourcePrefix+JSON.stringify(meta),words:entries.map(e=>e.normalized),isPublic:false}});
@@ -32,7 +32,7 @@ export async function saveResource(owner:string,input:ResourceInput,previous?:st
  },{timeout:30000});
 }
 export async function snapshotResource(owner:string,source:{type:"system"|"resource"|"paste";id?:string;words?:string[];strip?:boolean;rights?:unknown}){
- if(source.type==="system"){const key=source.id as keyof typeof THEME_WORDS;if(!Object.hasOwn(THEME_WORDS,key))throw new ResourceError("Unknown built-in theme");return {name:themeLabels[key],id:key,revision:1,entries:normalizeEntries(THEME_WORDS[key]).entries,approved:true,rights:{kind:"legacy-system",note:"Existing built-in vocabulary",date:"legacy"},source:"system"};}
+ if(source.type==="system"){const key=source.id as keyof typeof THEME_WORDS;if(!Object.prototype.hasOwnProperty.call(THEME_WORDS,key))throw new ResourceError("Unknown built-in theme");return {name:themeLabels[key],id:key,revision:1,entries:normalizeEntries(THEME_WORDS[key]).entries,approved:true,rights:{kind:"legacy-system",note:"Existing built-in vocabulary",date:"legacy"},source:"system"};}
  if(source.type==="resource"){const r=await getResource(owner,source.id||"");const latest=await listResources(owner);if(!latest.some(x=>x.id===r.id))throw new ResourceError("Select the current active resource revision",409);return {name:r.input.name,id:r.id,revision:r.revision,entries:r.input.kind==="word-lists"?normalizeEntries(r.input.words,r.input.strip).entries:r.words.map(w=>({display:w,normalized:w})),approved:rightsApproved(r.input.rights),rights:{...r.input.rights,date:r.date},source:"resource"};}
  const n=normalizeEntries(source.words||[],source.strip);if(n.rejected.length||n.duplicates.length||!n.entries.length)throw new ResourceError("Review pasted entries: remove rejected and duplicate words");return {name:"Pasted words",id:"paste",revision:1,entries:n.entries,approved:rightsApproved(source.rights),rights:source.rights??null,source:"paste"};
 }
