@@ -1,3 +1,4 @@
+import {readBoundedJson,BodyLimitError} from "@/lib/bounded-body";
 import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
@@ -26,7 +27,7 @@ export async function POST(
     const owned = await prisma.book.findFirst({where:{id:params.bookId,userId:session.user.id},select:{id:true}});
     if (!owned) return NextResponse.json({success:false,error:"Book not found"},{status:404});
 
-    const body = await request.json();
+    const body = await readBoundedJson(request);
     const validationResult = applyFixSchema.safeParse(body);
 
     if (!validationResult.success) {
@@ -51,6 +52,7 @@ export async function POST(
       data: result,
     });
   } catch (error) {
+    if(error instanceof BodyLimitError)return NextResponse.json({success:false,error:error.message},{status:413});
     console.error("[API] Error applying fix:", error);
     return NextResponse.json(
       {

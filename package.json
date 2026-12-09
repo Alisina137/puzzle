@@ -7,9 +7,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev --webpack",
+    "dev": "next dev --webpack --hostname 127.0.0.1",
     "build": "prisma generate && next build --webpack",
-    "start": "next start",
+    "start": "next start --hostname 127.0.0.1",
     "lint": "eslint src --max-warnings 0",
     "type-check": "tsc --noEmit",
     "db:generate": "prisma generate",
@@ -18,10 +18,11 @@
     "db:studio": "prisma studio",
     "worker": "npx tsx src/workers/generation.worker.ts",
     "worker:start": "npx tsx start-worker.ts",
-    "dev:all": "concurrently --kill-others --names web,worker \"npm run dev -- --hostname 127.0.0.1\" \"npm run worker\"",
+    "dev:all": "concurrently --kill-others --names web,worker \"npm run dev\" \"npm run worker\"",
     "doctor": "node --env-file=.env scripts/doctor.mjs",
     "test:reliability": "node --test tests/read-retry.test.mjs",
-    "test:stabilization": "node --test tests/stabilization.test.mjs tests/read-retry.test.mjs tests/final-stabilization.test.mjs"
+    "test:stabilization": "node --test tests/stabilization.test.mjs tests/read-retry.test.mjs tests/final-stabilization.test.mjs tests/closure.test.mjs",
+    "audit:integrity": "node --env-file=.env scripts/audit-integrity.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

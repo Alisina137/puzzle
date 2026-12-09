@@ -1,3 +1,4 @@
+import {readBoundedJson,BodyLimitError} from "@/lib/bounded-body";
 import {canManageSharedLibrary} from "@/lib/shared-library-access";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
@@ -20,6 +21,7 @@ export async function GET() {
       data: categories,
     });
   } catch (error) {
+    if(error instanceof BodyLimitError)return NextResponse.json({success:false,error:error.message},{status:413});
     console.error("[API] Error fetching categories:", error);
     return NextResponse.json(
       {
@@ -43,7 +45,7 @@ export async function POST(request: NextRequest) {
     }
     if(!canManageSharedLibrary(session.user.email))return NextResponse.json({success:false,error:"Shared library administration is not enabled for this account"},{status:403});
 
-    const body = await request.json().catch(()=>null);
+    const body = await readBoundedJson(request);
     
     const validationResult = createCategorySchema.safeParse(body);
     if (!validationResult.success) {
@@ -65,6 +67,7 @@ export async function POST(request: NextRequest) {
       data: category,
     }, { status: 201 });
   } catch (error) {
+    if(error instanceof BodyLimitError)return NextResponse.json({success:false,error:error.message},{status:413});
     console.error("[API] Error creating category:", error);
     return NextResponse.json(
       {

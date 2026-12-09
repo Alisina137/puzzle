@@ -1,3 +1,4 @@
+import {readBoundedJson,BodyLimitError} from "@/lib/bounded-body";
 import { exportOptionsSchema, ExportIntegrityError } from "@/modules/pdf/export-options";
 import {z} from "zod";
 ﻿import { NextRequest } from 'next/server';
@@ -67,7 +68,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const parsed=exportOptionsSchema.extend({bookId:z.string().min(1)}).safeParse(await req.json().catch(()=>null));
+    const parsed=exportOptionsSchema.extend({bookId:z.string().min(1)}).safeParse(await readBoundedJson(req));
     if(!parsed.success)return Response.json({error:'Invalid export options'},{status:400});
     const {bookId,pageSize,includeSolutions,solutionPlacement}=parsed.data;
 
@@ -115,6 +116,7 @@ export async function POST(req: NextRequest) {
     const completed=await ExportService.generateExport(exportRecord.id);
     return Response.json({success:true,data:completed,message:'Export completed'},{status:201});
   } catch (error: any) {
+    if(error instanceof BodyLimitError)return Response.json({error:error.message},{status:413});
     if(error instanceof ExportIntegrityError)return Response.json({error:error.message},{status:409});
     console.error('Error creating export:', error?.name);
     return Response.json(

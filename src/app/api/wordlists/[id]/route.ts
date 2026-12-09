@@ -1,3 +1,4 @@
+import {readBoundedJson,BodyLimitError} from "@/lib/bounded-body";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -40,6 +41,7 @@ export async function GET(
       data: wordList,
     });
   } catch (error) {
+    if(error instanceof BodyLimitError)return NextResponse.json({success:false,error:error.message},{status:413});
     console.error("[API] Error fetching word list:", error);
     return NextResponse.json(
       {
@@ -66,7 +68,7 @@ export async function PUT(
       );
     }
 
-    const body = await request.json().catch(()=>null);
+    const body = await readBoundedJson(request);
     
     const validationResult = updateWordListSchema.safeParse(body);
     if (!validationResult.success) {
@@ -95,6 +97,7 @@ export async function PUT(
       data: wordList,
     });
   } catch (error) {
+    if(error instanceof BodyLimitError)return NextResponse.json({success:false,error:error.message},{status:413});
     console.error("[API] Error updating word list:", error);
     return NextResponse.json(
       {
@@ -135,6 +138,7 @@ export async function DELETE(
       message: "Word list deleted successfully",
     });
   } catch (error) {
+    if(error instanceof BodyLimitError)return NextResponse.json({success:false,error:error.message},{status:413});
     console.error("[API] Error deleting word list:", error);
     return NextResponse.json(
       {

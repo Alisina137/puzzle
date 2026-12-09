@@ -1,3 +1,4 @@
+import {readBoundedJson,BodyLimitError} from "@/lib/bounded-body";
 import {canManageSharedLibrary} from "@/lib/shared-library-access";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
@@ -25,7 +26,7 @@ export async function POST(
     }
     if(!canManageSharedLibrary(session.user.email))return NextResponse.json({success:false,error:"Shared library administration is not enabled for this account"},{status:403});
 
-    const body = await request.json().catch(()=>null);
+    const body = await readBoundedJson(request);
 
     const validationResult = duplicateThemeSchema.safeParse(body);
 
@@ -58,6 +59,7 @@ export async function POST(
       message: "Theme duplicated successfully",
     });
   } catch (error) {
+    if(error instanceof BodyLimitError)return NextResponse.json({success:false,error:error.message},{status:413});
     console.error("[API] Error duplicating theme:", error);
 
     return NextResponse.json(

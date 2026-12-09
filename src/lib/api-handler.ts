@@ -1,3 +1,4 @@
+import {BodyLimitError} from "./bounded-body";
 import {safeErrorCode} from "./read-retry";
 import { NextRequest, NextResponse } from "next/server";
 import { apiResponse } from "./api-response";
@@ -14,6 +15,7 @@ export type ApiHandler<
 ) => Promise<T>;
 
 export function handleApiError(error: unknown): NextResponse {
+  if(error instanceof BodyLimitError)return NextResponse.json({error:error.message},{status:413});
   console.error("API Error:",safeErrorCode(error));
 
   if (error instanceof Prisma.PrismaClientKnownRequestError) {

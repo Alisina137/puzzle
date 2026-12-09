@@ -1,3 +1,4 @@
+import {readBoundedJson,BodyLimitError} from "@/lib/bounded-body";
 import { exportOptionsSchema, ExportIntegrityError } from "@/modules/pdf/export-options";
 import { safeErrorCode } from "@/lib/read-retry";
 import { pdfDisposition } from "@/lib/pdf-disposition";
@@ -19,7 +20,7 @@ export async function POST(
     }
 
     const { bookId } = await context.params;
-    const parsed=exportOptionsSchema.safeParse(await req.json().catch(()=>null));
+    const parsed=exportOptionsSchema.safeParse(await readBoundedJson(req));
     if(!parsed.success)return Response.json({error:'Invalid export options'},{status:400});
 
     // Verify book ownership
@@ -65,6 +66,7 @@ export async function POST(
       },
     });
   } catch (error: any) {
+    if(error instanceof BodyLimitError)return Response.json({error:error.message},{status:413});
     if(error instanceof ExportIntegrityError)return Response.json({error:error.message},{status:409});
     console.error("Export error:",safeErrorCode(error));
     return Response.json(

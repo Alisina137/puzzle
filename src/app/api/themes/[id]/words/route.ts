@@ -1,3 +1,4 @@
+import {readBoundedJson,BodyLimitError} from "@/lib/bounded-body";
 import {canManageSharedLibrary} from "@/lib/shared-library-access";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
@@ -29,7 +30,7 @@ export async function POST(
     }
     if(!canManageSharedLibrary(session.user.email))return NextResponse.json({success:false,error:"Shared library administration is not enabled for this account"},{status:403});
 
-    const body = await request.json().catch(()=>null);
+    const body = await readBoundedJson(request);
     
     const validationResult = addWordsSchema.safeParse(body);
     if (!validationResult.success) {
@@ -61,6 +62,7 @@ export async function POST(
       message: `${validationResult.data.words.length} words added successfully`,
     });
   } catch (error) {
+    if(error instanceof BodyLimitError)return NextResponse.json({success:false,error:error.message},{status:413});
     console.error("[API] Error adding words to theme:", error);
     return NextResponse.json(
       {
@@ -88,7 +90,7 @@ export async function DELETE(
     }
     if(!canManageSharedLibrary(session.user.email))return NextResponse.json({success:false,error:"Shared library administration is not enabled for this account"},{status:403});
 
-    const body = await request.json().catch(()=>null);
+    const body = await readBoundedJson(request);
     
     const validationResult = removeWordsSchema.safeParse(body);
     if (!validationResult.success) {
@@ -120,6 +122,7 @@ export async function DELETE(
       message: `${validationResult.data.wordIds.length} words removed successfully`,
     });
   } catch (error) {
+    if(error instanceof BodyLimitError)return NextResponse.json({success:false,error:error.message},{status:413});
     console.error("[API] Error removing words from theme:", error);
     return NextResponse.json(
       {

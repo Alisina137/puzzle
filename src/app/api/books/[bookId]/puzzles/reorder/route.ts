@@ -1,3 +1,4 @@
+import {readBoundedJson,BodyLimitError} from "@/lib/bounded-body";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -24,7 +25,7 @@ export async function PUT(
       );
     }
 
-    const body = await request.json();
+    const body = await readBoundedJson(request);
     
     const validationResult = reorderSchema.safeParse(body);
     if (!validationResult.success) {
@@ -60,6 +61,7 @@ export async function PUT(
       message: result.message,
     });
   } catch (error) {
+    if(error instanceof BodyLimitError)return NextResponse.json({success:false,error:error.message},{status:413});
     console.error("[API] Error reordering puzzles:", error);
     return NextResponse.json(
       {
