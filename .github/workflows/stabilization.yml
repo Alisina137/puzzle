@@ -54,7 +54,7 @@ jobs:
       - run: npm run build
       - name: Isolated HTTP, worker and PDF regression
         run: |
-          npm run start > /tmp/puzzle-web.log 2>&1 &
+          node node_modules/next/dist/bin/next start --hostname 127.0.0.1 > /tmp/puzzle-web.log 2>&1 &
           WEB_PID=$!
           trap 'kill "$WEB_PID" 2>/dev/null || true; tail -n 100 /tmp/puzzle-web.log' EXIT
           node scripts/stabilization-integration.mjs
@@ -67,9 +67,10 @@ jobs:
       - name: Studio browser acceptance
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/studio-browser/node_modules/playwright/index.mjs
+          STUDIO_REDIS_CONTAINER: ${{ job.services.redis.id }}
           STUDIO_SCREENSHOTS: ${{ runner.temp }}/studio-screenshots
         run: |
-          npm run start > /tmp/studio-web.log 2>&1 &
+          node node_modules/next/dist/bin/next start --hostname 127.0.0.1 > /tmp/studio-web.log 2>&1 &
           WEB_PID=$!
           trap 'kill "$WEB_PID" 2>/dev/null || true; tail -n 80 /tmp/studio-web.log' EXIT
           node --import tsx scripts/studio-browser.mjs

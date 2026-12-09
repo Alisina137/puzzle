@@ -83,14 +83,14 @@ export default function LoginPage() {
                 Email
               </label>
               <input
-                type="email" maxLength={254} aria-invalid={!!errors.email} autoComplete="email" id="login-email"
+                type="email" maxLength={254} aria-invalid={!!errors.email} aria-describedby={errors.email?"login-email-error":undefined} autoComplete="email" id="login-email"
                 {...register("email")}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="studio-field"
                 placeholder="you@example.com"
                 disabled={isLoading}
               />
               {errors.email && (
-                <p className="text-red-500 text-sm mt-1">
+                <p id="login-email-error" className="text-red-500 text-sm mt-1">
                   {errors.email.message}
                 </p>
               )}
@@ -104,15 +104,15 @@ export default function LoginPage() {
                 
               </div>
               <input
-                type={showPassword ? "text" : "password"} aria-invalid={!!errors.password} maxLength={256}
+                type={showPassword ? "text" : "password"} aria-invalid={!!errors.password} aria-describedby={errors.password?"login-password-error":undefined} maxLength={256}
                 {...register("password")}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="studio-field"
                 placeholder="Enter your password" autoComplete="current-password" id="login-password"
                 disabled={isLoading}
               />
-              <button type="button" onClick={() => setShowPassword(v => !v)} aria-pressed={showPassword} className="mt-1 min-h-10 text-sm text-indigo-700">{showPassword ? "Hide password" : "Show password"}</button>
+              <button type="button" onClick={() => setShowPassword(v => !v)} aria-pressed={showPassword} className="mt-1 min-h-11 text-sm text-indigo-700">{showPassword ? "Hide password" : "Show password"}</button>
               {errors.password && (
-                <p className="text-red-500 text-sm mt-1">
+                <p id="login-password-error" className="text-red-500 text-sm mt-1">
                   {errors.password.message}
                 </p>
               )}

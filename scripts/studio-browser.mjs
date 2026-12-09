@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import {spawn} from "node:child_process";
+import {spawn,execFileSync} from "node:child_process";
+import {encode} from "next-auth/jwt";
 import {once} from "node:events";
 import {randomUUID} from "node:crypto";
 import {setTimeout as sleep} from "node:timers/promises";
@@ -49,6 +50,7 @@ try{
  await page.getByRole("button",{name:"Save profile"}).click();
  await page.getByRole("status").filter({hasText:"Profile saved."}).waitFor();
  assert.equal((await api("/api/profile")).data.name,"Updated studio name");
+ await waitFor(async()=>{const session=await api("/api/auth/session");return session.data?.user?.name==="Updated studio name";},"Profile session name not refreshed");
  assert.equal((await api("/api/profile",{method:"PATCH",data:{name:"x".repeat(101)}})).status,400);
  assert.equal((await api("/api/profile",{method:"PATCH",data:{name:"a",id:"foreign"}})).status,400);
  await page.getByRole("button",{name:"Preferences",exact:true}).click();
@@ -79,6 +81,9 @@ try{
  await page.goto(origin+"/dashboard");await page.getByRole("heading",{name:"Studio browser smoke",exact:true}).waitFor();
  summary=await api("/api/dashboard");assert.equal(summary.data.activeProjects,1);assert.equal(summary.data.recent[0].id,id);assert.equal(summary.data.recent[0]._count.bookPuzzles,5);
  await shot("04-dashboard-desktop");
+ await page.getByRole("button",{name:"Collapse sidebar",exact:true}).click();await page.getByRole("button",{name:"Expand sidebar",exact:true}).waitFor();await page.reload();await page.getByRole("button",{name:"Expand sidebar",exact:true}).waitFor();await page.getByRole("button",{name:"Expand sidebar",exact:true}).click();
+ await page.route("**/api/dashboard",route=>route.abort());await page.getByRole("button",{name:"Refresh dashboard"}).click();await page.getByRole("alert").filter({hasText:"Could not refresh"}).waitFor();await page.getByRole("heading",{name:"Studio browser smoke",exact:true}).waitFor();await page.unroute("**/api/dashboard");await page.getByRole("button",{name:"Retry",exact:true}).click();await page.getByRole("alert").filter({hasText:"Could not refresh"}).waitFor({state:"hidden"});
+ await page.goto(origin+"/books");await page.getByRole("button",{name:"List view",exact:true}).click();await page.reload();await page.getByRole("button",{name:"List view",exact:true}).waitFor();assert.equal(await page.getByRole("button",{name:"List view",exact:true}).getAttribute("aria-pressed"),"true");await page.goto(origin+"/dashboard");await page.getByRole("heading",{name:"Studio browser smoke",exact:true}).waitFor();
  await page.getByRole("link",{name:/Studio browser smoke/}).click();await page.waitForURL(new RegExp("/books/"+id+"$"));
  await page.goto(origin+"/books/"+id+"/preview");await page.getByRole("button",{name:"Show Solutions"}).click();await page.getByRole("button",{name:"Hide Solutions"}).waitFor();
  await shot("05-preview-desktop");
@@ -90,6 +95,10 @@ try{
  await waitFor(async()=>{const r=await api("/api/system/status");return r.data?.database==="available"&&r.data?.queue==="available"&&r.data?.worker==="online";},"Worker heartbeat not observed",30000);
  await page.getByRole("button",{name:"Refresh status"}).click();await page.getByText("Last worker heartbeat",{exact:true}).waitFor();
  await shot("06-status-desktop");
+ const redisContainer=process.env.STUDIO_REDIS_CONTAINER;
+ assert.match(execFileSync("docker",["inspect","--format","{{.Config.Image}}",redisContainer],{encoding:"utf8"}),/^redis:7-alpine/);
+ execFileSync("docker",["pause",redisContainer]);
+ try{const status=await api("/api/system/status");assert.equal(status.status,200);assert.equal(status.data.queue,"unavailable");assert.equal(status.data.database,"available");assert.equal(status.data.worker,"unknown");assert.ok(!JSON.stringify(status.data).includes(process.env.DATABASE_URL));assert.equal((await api("/api/dashboard")).status,200);await page.getByRole("button",{name:"Refresh status"}).click();await page.getByText("unavailable",{exact:true}).waitFor({timeout:15000});await shot("06b-service-unavailable");}finally{execFileSync("docker",["unpause",redisContainer]);}
  await page.setViewportSize({width:900,height:900});await page.getByRole("button",{name:"Open navigation"}).click();await page.getByRole("dialog",{name:"Workspace navigation"}).waitFor();await shot("07-tablet-drawer");await page.keyboard.press("Escape");
  assert.equal(await page.getByRole("dialog",{name:"Workspace navigation"}).count(),0);
  await page.setViewportSize({width:390,height:844});await page.getByRole("button",{name:"Open navigation"}).click();await page.getByRole("dialog",{name:"Workspace navigation"}).getByRole("link",{name:"Dashboard",exact:true}).click();await page.getByRole("heading",{name:"Dashboard",exact:true}).waitFor();
@@ -103,6 +112,11 @@ try{
  await page.locator("main").getByRole("button",{name:"Sign out",exact:true}).click();await page.waitForURL(/\/login/);
  assert.equal((await api("/api/dashboard")).status,401);assert.equal((await api("/api/books/"+id)).status,401);
  assert.equal((await context.request.get(origin+"/api/exports/"+history.data.data[0].id+"/download")).status(),401);
+ const expired=await encode({secret:process.env.NEXTAUTH_SECRET,token:{id:owner.id,name:owner.name,email:owner.email},maxAge:-3600});
+ await context.addCookies([{name:"next-auth.session-token",value:expired,url:origin,httpOnly:true}]);assert.equal((await api("/api/dashboard")).status,401);await context.clearCookies();
+ const foreignEmail="foreign-"+randomUUID()+"@example.test";await prisma.user.create({data:{email:foreignEmail,name:"Other creator",password:await bcrypt.hash(password,10)}});
+ await page.goto(origin+"/login");await page.locator("#login-email").fill(foreignEmail);await page.locator("#login-password").fill(password);await page.getByRole("button",{name:"Sign In",exact:true}).click();await page.waitForURL(/\\/dashboard/);await page.getByText("Create your first puzzle book",{exact:true}).waitFor();assert.equal((await api("/api/dashboard")).data.activeProjects,0);assert.ok([403,404].includes((await api("/api/books/"+id)).status));assert.ok([403,404].includes((await context.request.get(origin+"/api/exports/"+history.data.data[0].id+"/download")).status()));
+ await page.goto(origin+"/settings?tab=preferences");await page.getByLabel("Default audience").waitFor();assert.equal(await page.getByLabel("Default audience").inputValue(),"");
  assert.equal(errs.length,0,"Unexpected browser error: "+errs.join("; "));
- console.log("PASS Studio browser acceptance: invalid login, return path, profile, preferences/reset, owned dashboard, real creation/worker, preview, PDF download/history, heartbeat, tablet/phone drawer, help and logout");
+ console.log("PASS Studio browser acceptance: invalid login, return path, profile, preferences/reset, owned dashboard, real creation/worker, preview, PDF download/history, heartbeat, real Redis unavailability, stale dashboard recovery, tablet/phone drawer, help, logout, expired session and foreign-owner isolation");
 }finally{if(worker&&worker.exitCode===null&&worker.signalCode===null){const exited=once(worker,"exit");worker.kill("SIGTERM");await Promise.race([exited,sleep(8000)]);if(worker.exitCode===null&&worker.signalCode===null){worker.kill("SIGKILL");await exited;}}await browser.close();await prisma.$disconnect();}
