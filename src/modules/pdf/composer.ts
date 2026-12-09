@@ -59,7 +59,7 @@ export function compose(book:SourceBook,input:LayoutPlan,font=fontBytes()):Docum
  if(cell<minimum)throw Error("Grid or word bank cannot fit at minimum readable size");
  const rowHeight=scramble?Math.min(30,(bh-top-10)/scramble.items.length):0;
  if(scramble){if(rowHeight<Math.max(16,layout.body*1.35))throw Error("Word Scramble rows cannot fit at readable size");for(let i=0;i<scramble.items.length;i++){const item=scramble.items[i],solution=(a as unknown as ScrambleAnswer).words[i]?.word??"";const display=(answer?solution:item.scrambled)+(item.hint&&!answer?"  ("+item.hint+")":"");if(measure(String(item.number)+". "+display,layout.body)>bw-12)throw Error("Word Scramble answer too wide for page");}}
- page.blocks.push({...(scramble?{scramble:{rows:scramble.items.map((item,i)=>({...item,solution:(a as unknown as ScrambleAnswer).words[i].word})),rowHeight}}:{}),...(maze?{maze:{cells:maze.cells,path:(a as unknown as MazeAnswer).path}}:{}),number:s.number,label:(answer?"Solution ":"Puzzle ")+s.number,grid,words,paths:answer&&!maze&&!scramble?a.words:[],box:{x,y,w:bw,h:bh},gridX:x+(bw-grid[0].length*cell)/2,gridY:y+top,cell,lines,answer,versionId:s.versionId});
+ page.blocks.push({...(scramble?{scramble:{rows:scramble.items.map((item,i)=>({...item,scrambled:scramble.settings.caseStyle==="lower"?item.scrambled.toLowerCase():item.scrambled,hint:scramble.settings.caseStyle==="lower"?item.hint.toLowerCase():item.hint,solution:scramble.settings.caseStyle==="lower"?(a as unknown as ScrambleAnswer).words[i].word.toLowerCase():(a as unknown as ScrambleAnswer).words[i].word})),rowHeight}}:{}),...(maze?{maze:{cells:maze.cells,path:(a as unknown as MazeAnswer).path}}:{}),number:s.number,label:(answer?"Solution ":"Puzzle ")+s.number,grid,words,paths:answer&&!maze&&!scramble?a.words:[],box:{x,y,w:bw,h:bh},gridX:x+(bw-grid[0].length*cell)/2,gridY:y+top,cell,lines,answer,versionId:s.versionId});
  }catch(e){errors.push("Page "+page.number+", puzzle "+s.number+": "+(e instanceof Error?e.message:"Layout does not fit")+". Choose fewer puzzles per page or a larger size.");}
  }};
  try{
@@ -83,7 +83,7 @@ export async function renderPlan(plan:DocumentPlan,answerFile=false,font=fontByt
  for(const line of page.lines||[])text(line.text,page.marginLeft,line.y,line.size);
  for(const b of page.blocks){text(b.label,b.box.x,b.box.y,l.titleSize);doc.fontSize(l.titleSize);let y=b.box.y+doc.currentLineHeight(true)+2;doc.fontSize(l.body);const step=doc.currentLineHeight(true)+2;for(const line of b.lines){text(line,b.box.x,y,l.body);y+=step;}
  if(b.scramble){
-  doc.fontSize(l.body);for(let i=0;i<b.scramble.rows.length;i++){const r=b.scramble.rows[i],y=b.gridY+i*b.scramble.rowHeight;const value=(b.answer?r.solution:r.scrambled).toLocaleUpperCase("en-US");text(r.number+".  "+(b.answer?value:value+(r.hint?"  ("+r.hint+")":"")),b.box.x+3,y,l.body);if(!b.answer){const lineY=y+b.scramble.rowHeight-5;doc.save().strokeColor("#777777").lineWidth(.6).moveTo(b.box.x+b.box.w*.54,lineY).lineTo(b.box.x+b.box.w-10,lineY).stroke().restore();}}
+  doc.fontSize(l.body);for(let i=0;i<b.scramble.rows.length;i++){const r=b.scramble.rows[i],y=b.gridY+i*b.scramble.rowHeight;const value=b.answer?r.solution:r.scrambled;text(r.number+".  "+(b.answer?value:value+(r.hint?"  ("+r.hint+")":"")),b.box.x+3,y,l.body);if(!b.answer){const lineY=y+b.scramble.rowHeight-5;doc.save().strokeColor("#777777").lineWidth(.6).moveTo(b.box.x+b.box.w*.54,lineY).lineTo(b.box.x+b.box.w-10,lineY).stroke().restore();}}
   continue;
  }
  if(b.maze){
