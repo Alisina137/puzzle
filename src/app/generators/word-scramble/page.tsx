@@ -19,7 +19,7 @@ export default function WordScrambleLab(){
   try{
    const parsed=scrambleSettingsSchema.safeParse(settings);if(!parsed.success)throw Error(parsed.error.issues.map(i=>i.message).join("; "));
    if(!Number.isInteger(seed)||seed< -2147483648||seed>2147483647)throw Error("Enter a signed 32-bit integer seed.");
-   const response=await fetch("/api/generators/word-scramble/preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({settings,source,seed})});
+   const response=await fetch("/api/generators/word-scramble/preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({settings,source,seed,difficulty})});
    const body=await response.json().catch(()=>null);
    if(!response.ok)throw Error(body?.error||"Preview unavailable. Check your connection and retry.");
    setResult(body as Result);
