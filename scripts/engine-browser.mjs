@@ -40,7 +40,7 @@ try{
  await api("/api/wordlists/"+listId,{method:"DELETE"},404);
  const legacyAfter=await prisma.customWordList.findUniqueOrThrow({where:{id:legacy.id}});assert.deepEqual(legacyAfter.words,legacy.words);
  await page.goto(origin+"/generators");await page.getByRole("link",{name:"Create puzzle",exact:true}).click();
- await page.getByLabel("Difficulty",{exact:true}).selectOption("Easy");await page.getByLabel("Word source",{exact:true}).selectOption("resource");await page.getByLabel("Resource",{exact:true}).selectOption(listId);
+ await page.getByLabel("Difficulty",{exact:true}).selectOption("Easy");await page.getByLabel("Word source",{exact:true}).selectOption("resource");await page.getByRole("option",{name:/Engine test list/}).waitFor();await page.getByLabel("Resource",{exact:true}).selectOption(listId);
  await page.getByLabel("Seed (optional)").fill("-42");
  await page.getByRole("button",{name:"Generate preview",exact:true}).click();await page.getByText(/Verified unique word paths/).waitFor();
  await page.getByRole("button",{name:"Show solution",exact:true}).click();await page.screenshot({path:path.join(shots,"p03-lab.png"),fullPage:true});
@@ -58,6 +58,7 @@ try{
  const saved=await post("/api/generators/word-search/save",{token:preview.token,title:"Exact preview",layout},201);const repeat=await post("/api/generators/word-search/save",{token:preview.token,title:"Exact preview",layout},201);assert.equal(saved.id,repeat.id);
  const pdf=await context.request.post(origin+"/api/books/"+id+"/export",{data:{...layout,includeSolutions:true}});assert.equal(pdf.status(),200);assert.equal((await pdf.body()).subarray(0,5).toString(),"%PDF-");
  const unreviewed=await post("/api/generators/word-search/preview",{...config,source:{type:"paste",words,rights:{kind:"unreviewed",note:"",attested:false}}});assert.equal(unreviewed.rightsApproved,false);const blocked=await post("/api/generators/word-search/save",{token:unreviewed.token,title:"Blocked rights",layout},201);await post("/api/books/"+blocked.id+"/export",{...layout,includeSolutions:true},409);
+ const blockedBook=await prisma.book.findUniqueOrThrow({where:{id:blocked.id}});await patch("/api/projects/"+blocked.id+"/rights",{revision:blockedBook.updatedAt.toISOString(),rights:{kind:"unreviewed",note:"",attested:false}},400);await patch("/api/projects/"+blocked.id+"/rights",{revision:blockedBook.updatedAt.toISOString(),rights:resource.rights});const approved=await context.request.post(origin+"/api/books/"+blocked.id+"/export",{data:{...layout,includeSolutions:true}});assert.equal(approved.status(),200);
  const projectInput={title:"Frozen job",theme:"animals",targetAudience:"Adults",difficultyLevel:"Easy",puzzleCount:2,productType:"book",layout,engine:{settings:preset("Easy"),source:{type:"resource",id:listId},seed:73}};
  const project=await post("/api/projects",{key:randomUUID(),input:projectInput},201);await post("/api/books/"+project.id+"/generate",undefined);
  const updated=await patch("/api/library/"+listId,{input:{...resource,words:["ALPHA","BRAVO","CHARLIE","DELTA","ECHO","FOXTROT","GOLF"]},archive:false});assert.equal(updated.revision,2);assert.deepEqual((await api("/api/library/"+listId)).words,words);

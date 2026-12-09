@@ -1,4 +1,5 @@
 import {studioMetadata} from "@/lib/project-contract";
+import {engineFor} from "@/lib/engines/registry";
 import {generateWordSearch,subSeed,type WordSearchSettings,type Entry} from "@/lib/engines/word-search";
 import { ownsGeneration } from "./job-lifecycle";
 import { createHash } from "node:crypto";
@@ -39,7 +40,7 @@ function hashGrid(data: unknown): string {
 
 function createCandidate(book: Book, seen: Set<string>,slot=0,attempt=0) {
  const engine=studioMetadata(book.generationSettings).engine as {version:number;seed:number;settings:WordSearchSettings;snapshot:{entries:Entry[]}}|undefined;
- if(engine?.version===1){try{const candidate=generateWordSearch(engine.settings,engine.snapshot.entries,subSeed(engine.seed,slot,attempt));const fingerprint=hashGrid(candidate.data);return seen.has(fingerprint)?null:{...candidate,fingerprint};}catch{return null;}}
+ if(engine?.version===1){try{const candidate=engineFor("word-search")!.generate(engine.settings,engine.snapshot.entries,subSeed(engine.seed,slot,attempt));const fingerprint=hashGrid(candidate.data);return seen.has(fingerprint)?null:{...candidate,fingerprint};}catch{return null;}}
   const config = settings(book);
   const words = [...new Set(WordSelectionService.selectWords({theme:book.theme,count:config.count,difficulty:config.level,minWordLength:config.min,maxWordLength:config.max}).words)]
     .filter(word=>/^[A-Z]{2,25}$/.test(word));

@@ -57,7 +57,7 @@ jobs:
           node node_modules/next/dist/bin/next start --hostname 127.0.0.1 > /tmp/puzzle-web.log 2>&1 &
           WEB_PID=$!
           trap 'kill "$WEB_PID" 2>/dev/null || true; tail -n 100 /tmp/puzzle-web.log' EXIT
-          node scripts/stabilization-integration.mjs
+          node --import tsx scripts/stabilization-integration.mjs
       - name: Read-only recovered book PDF and report verification
         run: npm run verify:recovery
       - name: Install isolated browser test tooling

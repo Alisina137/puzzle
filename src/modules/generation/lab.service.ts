@@ -3,6 +3,7 @@ import {createHmac,timingSafeEqual,randomBytes,createHash} from "node:crypto";
 import {prisma} from "@/lib/prisma";
 import {Prisma} from "@prisma/client";
 import {generateWordSearch,validateStandard,subSeed,type Entry} from "@/lib/engines/word-search";
+import {engineFor} from "@/lib/engines/registry";
 import {snapshotResource,ResourceError} from "@/modules/library/resource.service";
 import type {LabConfig} from "@/lib/engines/lab-contract";
 import {withOwnedBookLock} from "@/modules/book/book-lock";
@@ -18,7 +19,7 @@ export function openPreview(token:string,owner:string):Preview{try{const parts=t
 export async function createPreview(owner:string,config:LabConfig){
  const snapshot=await snapshotResource(owner,config.source);
  const seed=config.seed??randomBytes(4).readInt32LE();const items:Candidate[]=[];const seen=new Set<string>();
- for(let slot=0;slot<config.batch;slot++){let item:Candidate|undefined;for(let attempt=0;attempt<8;attempt++){const c=generateWordSearch(config.settings,snapshot.entries,subSeed(seed,slot,attempt));const k=JSON.stringify(c.data.grid);if(!seen.has(k)){seen.add(k);item=c;break;}}if(!item)throw new ResourceError("Could not produce distinct puzzles; adjust settings");items.push(item);}
+ for(let slot=0;slot<config.batch;slot++){let item:Candidate|undefined;for(let attempt=0;attempt<8;attempt++){const c=engineFor("word-search")!.generate(config.settings,snapshot.entries,subSeed(seed,slot,attempt));const k=JSON.stringify(c.data.grid);if(!seen.has(k)){seen.add(k);item=c;break;}}if(!item)throw new ResourceError("Could not produce distinct puzzles; adjust settings");items.push(item);}
  const preview:Preview={owner,expires:Date.now()+86400000,seed,config,snapshot,items,nonce:randomBytes(16).toString("hex")};
  return {seed,expires:preview.expires,items,rightsApproved:snapshot.approved,source:snapshot.name,token:signPreview(preview)};
 }

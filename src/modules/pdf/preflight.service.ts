@@ -1,3 +1,4 @@
+import {studioMetadata} from "@/lib/project-contract";
 import { validateWordSearch } from "@/lib/book-integrity";
 import { prisma } from '@/lib/prisma';
 import { PreflightResult, PreflightCheck, KDPRequirements } from './preflight.types.js';
@@ -64,6 +65,7 @@ export class KDPPreflight {
       return this.createFailedResult('Book not found');
     }
 
+    if(studioMetadata(book.generationSettings).rightsApproved===false)checks.push({name:"Resource rights",passed:false,message:"Review and attest rights for frozen resources before export",severity:"error"});
     // Run all checks
     checks.push(this.checkPageSize());
     checks.push(this.checkMargins());

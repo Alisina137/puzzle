@@ -1,3 +1,4 @@
+import {studioMetadata} from "../src/lib/project-contract";
 import {prisma} from "../src/lib/prisma";
 import {PDFGenerator} from "../src/modules/pdf/pdf-generator";
 import {safeErrorCode} from "../src/lib/read-retry";
@@ -8,14 +9,15 @@ async function main(){
   const ids=process.argv.slice(2);
   const books=await prisma.book.findMany({
     where:ids.length?{id:{in:ids}}:{status:{in:["ready","exported"]}},
-    select:{id:true,userId:true,puzzleCount:true,qualityReport:{select:{totalPuzzles:true,validPuzzles:true,verifiedSolutions:true,duplicates:true}}},
+    select:{id:true,userId:true,puzzleCount:true,generationSettings:true,qualityReport:{select:{totalPuzzles:true,validPuzzles:true,verifiedSolutions:true,duplicates:true}}},
     orderBy:{id:"asc"}
   });
   if(!books.length||ids.some(id=>!books.some(b=>b.id===id)))throw new Error("No books or unknown requested book ID");
   const notSelected=ids.length?0:await prisma.book.count({where:{status:{notIn:["ready","exported"]}}});
   if(notSelected)console.log(JSON.stringify({notSelected,reason:"Draft, incomplete and archived projects excluded from default export verification; use explicit IDs for archived ready books."}));
-  let passed=0,failed=0,puzzles=0,pages=0;
+  let passed=0,failed=0,puzzles=0,pages=0,rightsBlocked=0;
   for(const b of books){
+    if(!ids.length&&studioMetadata(b.generationSettings).rightsApproved===false){rightsBlocked++;console.log(JSON.stringify({bookId:b.id,status:"BLOCKED",reason:"Resource rights review required"}));continue;}
     try{
       const q=b.qualityReport;
       if(!q||q.totalPuzzles!==b.puzzleCount||q.validPuzzles!==b.puzzleCount||q.verifiedSolutions!==b.puzzleCount||q.duplicates!==0)throw new Error("Stored quality report does not match validated book count");
@@ -31,7 +33,7 @@ async function main(){
       console.error(JSON.stringify({bookId:b.id,status:"FAIL",message}));
     }
   }
-  console.log(JSON.stringify({books:books.length,passed,failed,puzzles,pages,mode:"read-only A4 PDF with solutions"}));
+  console.log(JSON.stringify({books:books.length,passed,failed,rightsBlocked,puzzles,pages,mode:"read-only A4 PDF with solutions"}));
   if(failed)process.exitCode=1;
 }
 main().catch(error=>{console.error("Recovery verification unavailable ["+safeErrorCode(error)+"]");process.exitCode=1;}).finally(()=>prisma.$disconnect());
