@@ -1,5 +1,6 @@
 import {studioMetadata} from "@/lib/project-contract";
 import {engineFor} from "@/lib/engines/registry";
+import {generateScramble,type ScrambleSettings} from "@/lib/engines/word-scramble";
 import {generateMaze,type MazeSettings} from "@/lib/engines/maze";
 import {generateWordSearch,subSeed,type WordSearchSettings,type Entry} from "@/lib/engines/word-search";
 import { ownsGeneration } from "./job-lifecycle";
@@ -40,7 +41,8 @@ function hashGrid(data: unknown): string {
 }
 
 function createCandidate(book: Book, seen: Set<string>,slot=0,attempt=0) {
- const engine=studioMetadata(book.generationSettings).engine as {type?:"word-search"|"maze";version:number;seed:number;settings:WordSearchSettings|MazeSettings;snapshot?:{entries:Entry[]}}|undefined;
+ const engine=studioMetadata(book.generationSettings).engine as {type?:"word-search"|"maze"|"word-scramble";version:number;seed:number;settings:WordSearchSettings|MazeSettings|ScrambleSettings;snapshot?:{entries:Entry[]}}|undefined;
+ if(engine?.version===1&&engine.type==="word-scramble"){try{const candidate=generateScramble(engine.settings as ScrambleSettings,engine.snapshot!.entries,subSeed(engine.seed,slot,attempt));const fingerprint=hashGrid(candidate.data);return seen.has(fingerprint)?null:{...candidate,fingerprint};}catch{return null;}}
  if(engine?.version===1&&engine.type==="maze"){try{const candidate=generateMaze(engine.settings as MazeSettings,null,subSeed(engine.seed,slot,attempt));const fingerprint=hashGrid(candidate.data);return seen.has(fingerprint)?null:{...candidate,fingerprint};}catch{return null;}}
  if(engine?.version===1){try{const candidate=generateWordSearch(engine.settings as WordSearchSettings,engine.snapshot!.entries,subSeed(engine.seed,slot,attempt));const fingerprint=hashGrid(candidate.data);return seen.has(fingerprint)?null:{...candidate,fingerprint};}catch{return null;}}
   const config = settings(book);
@@ -65,7 +67,7 @@ type Candidate=NonNullable<ReturnType<typeof createCandidate>>;
 
 async function persistCandidate(tx:Prisma.TransactionClient,candidate:Candidate,active:boolean){
  const data=candidate.data as unknown as Prisma.InputJsonValue;
-  const puzzle=await tx.puzzle.create({data:{type:(candidate.data as {engine?:string}).engine==="maze"?"maze":"wordsearch",data,difficulty:candidate.difficultyScore.label.toLowerCase(),difficultyScore:candidate.difficultyScore.score,difficultyLabel:candidate.difficultyScore.label,qualityMetrics:candidate.difficultyScore.breakdown,qualityScore:candidate.qualityScore,fingerprint:candidate.fingerprint,validationStatus:"valid"}});
+  const puzzle=await tx.puzzle.create({data:{type:(candidate.data as {engine?:string}).engine==="maze"?"maze":(candidate.data as {engine?:string}).engine==="word-scramble"?"wordscramble":"wordsearch",data,difficulty:candidate.difficultyScore.label.toLowerCase(),difficultyScore:candidate.difficultyScore.score,difficultyLabel:candidate.difficultyScore.label,qualityMetrics:candidate.difficultyScore.breakdown,qualityScore:candidate.qualityScore,fingerprint:candidate.fingerprint,validationStatus:"valid"}});
   const version=await tx.puzzleVersion.create({data:{puzzleId:puzzle.id,versionNumber:1,data:{...candidate.data,_studioAnswer:candidate.answer} as unknown as Prisma.InputJsonValue,isActive:active}});
  return {puzzle,version};
 }
@@ -82,7 +84,7 @@ async function saveCandidate(tx:Prisma.TransactionClient,bookId:string,candidate
 
 async function assess(tx:Prisma.TransactionClient,bookId:string){
   const links=await tx.bookPuzzle.findMany({where:{bookId},include:{puzzle:true,puzzleVersion:true,solution:true}});
-  const invalid=links.filter(link=>(link.puzzle.type!=="wordsearch"&&link.puzzle.type!=="maze")||link.puzzleVersion.puzzleId!==link.puzzleId||link.solution?.isValid===false||validatePuzzleContent(link.puzzleVersion.data,link.solution?.data).length>0).length;
+  const invalid=links.filter(link=>(link.puzzle.type!=="wordsearch"&&link.puzzle.type!=="maze"&&link.puzzle.type!=="wordscramble")||link.puzzleVersion.puzzleId!==link.puzzleId||link.solution?.isValid===false||validatePuzzleContent(link.puzzleVersion.data,link.solution?.data).length>0).length;
   const unique=new Set(links.map(link=>hashGrid(link.puzzleVersion.data))).size;
   const mean=links.length?links.reduce((sum,link)=>sum+Number(link.puzzle.qualityScore??0),0)/links.length:0;
   return {count:links.length,invalid:invalid+(links.length-unique),mean};
@@ -124,7 +126,7 @@ export class GenerationService {
         if(saved==="stopped"||saved==="full"){stopped=true;break;}
         if(saved==="duplicate"){seen.add(candidate.fingerprint);rejected++;continue;}
         seen.add(candidate.fingerprint);
-        if((candidate.data as {engine?:string}).engine!=="maze"&&!DifficultyScorer.meetsTarget(candidate.difficultyScore.score,book.difficultyLevel||"Medium"))result.warnings.push("Generated puzzle has a verified solution but differs from the requested difficulty score");
+        if((candidate.data as {engine?:string}).engine!=="maze"&&(candidate.data as {engine?:string}).engine!=="word-scramble"&&!DifficultyScorer.meetsTarget(candidate.difficultyScore.score,book.difficultyLevel||"Medium"))result.warnings.push("Generated puzzle has a verified solution but differs from the requested difficulty score");
         added=true;break;
       }
       if(stopped)break;
