@@ -69,7 +69,7 @@ export default function ProjectEditor(){
    else if(entry){setHistory(v=>[...v,entry].slice(-20));setRedo([]);}
    else {setHistory([]);setRedo([]);}
    setEditRevision(result.updatedAt);setDirty(false);setAutoFailed(false);setNotice(change.order?"Puzzle order saved.":"Project saved.");
-   if(change.add||change.remove){setMarked([]);p.refresh();}
+   if(change.add||change.remove){setMarked([]);p.refresh();r.refresh();}
    return true;
   }catch(e){setError(e instanceof Error?e.message:"Unable to save");setAutoFailed(true);return false;}finally{editing.current=false;setBusy(false);}
  }
