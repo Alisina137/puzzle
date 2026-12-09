@@ -5,6 +5,7 @@ import { QUEUE_NAMES } from "@/lib/queue-names.js";
 import { GenerationService } from "@/modules/generation/generation.service.js";
 import { workerHeartbeatKey } from "@/lib/studio-status";
 import { finalizeJobFailure } from "@/modules/generation/job-lifecycle";
+import {runStudioExport} from "@/modules/export/studio-export";
 import { prisma } from "@/lib/prisma.js";
 
 interface GenerationJobData { bookId:string;userId:string;generationId?:string }
@@ -25,6 +26,8 @@ export const generationWorker=new Worker<GenerationJobData>(QUEUE_NAMES.GENERATI
   }
 },{connection:redisConnection,concurrency:1});
 
+const studioExportWorker=new Worker<{id:string;owner:string}>(QUEUE_NAMES.EXPORT,async job=>{if(job.name!=="render-studio"||!job.data.id||!job.data.owner)throw new Error("Invalid export job");const row=await runStudioExport(job.data.owner,job.data.id,true);if(row.status!=="completed")throw new Error("Export unavailable");return {id:row.id,status:row.status};},{connection:redisConnection,concurrency:1});
+studioExportWorker.on("error",error=>console.warn("[Export worker]",error.name));
 let heartbeat:ReturnType<typeof setInterval>|undefined;
 let heartbeatBusy=false;
 async function beat(){
@@ -37,6 +40,6 @@ generationWorker.on("error",error=>console.error("[Worker] Connection/worker err
 generationWorker.on("failed",(job,error)=>console.error("[Worker] Job failed:",job?.id,error.name));
 generationWorker.on("completed",job=>console.log("[Worker] Job completed:",job.id));
 let closing=false;
-async function stop(){if(closing)return;closing=true;if(heartbeat)clearInterval(heartbeat);try{await generationWorker.close();}finally{producerConnection.disconnect();redisConnection.disconnect();await prisma.$disconnect();}}
+async function stop(){if(closing)return;closing=true;if(heartbeat)clearInterval(heartbeat);try{await Promise.all([generationWorker.close(),studioExportWorker.close()]);}finally{producerConnection.disconnect();redisConnection.disconnect();await prisma.$disconnect();}}
 process.on("SIGINT",()=>void stop());
 process.on("SIGTERM",()=>void stop());

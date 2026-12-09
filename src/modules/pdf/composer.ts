@@ -51,7 +51,7 @@ export function compose(book:SourceBook,input:LayoutPlan,font=fontBytes()):Docum
  if(layout.front){const page=newPage(result.pages,"title");let y=layout.margin+16;page.lines=[];for(const [t,size] of [[book.title,layout.titleSize],[layout.author,layout.body],[layout.instructions,layout.body]] as const){if(!t)continue;for(const text of wrap(t,size,w)){page.lines.push({text,size,y});y+=lineH(size);}y+=14;}if(y>height-layout.margin-22)errors.push("Front matter does not fit.");}
  for(let i=0;i<book.slots.length;i+=layout.density){const group=book.slots.slice(i,i+layout.density);renderGroup(result.pages,group,false);if(layout.answers==="after")renderGroup(result.pages,group,true);}
  if(layout.answers==="back"||layout.answers==="separate")for(let i=0;i<book.slots.length;i+=layout.density)renderGroup(layout.answers==="back"?result.pages:result.answerPages,book.slots.slice(i,i+layout.density),true);
- if(layout.purpose==="print"){const n=result.pages.length;if(n<24||n>300)errors.push("Print v1 supports 24–300 interior pages.");const inside=n<=150?27:36;if(layout.margin+layout.gutter<inside||layout.margin<18)errors.push("Print margins too small for page count.");}
+ if(layout.purpose==="print"){if(layout.line<.75)errors.push("Print grid lines must be at least 0.75 pt.");const n=result.pages.length;if(n<24||n>300)errors.push("Print v1 supports 24–300 interior pages.");const inside=n<=150?27:36;if(layout.margin+layout.gutter<inside||layout.margin<18)errors.push("Print margins too small for page count.");}
  }catch(e){errors.push(e instanceof Error?e.message:"Layout failure");}
  doc.resume();doc.end();return result;
 }
@@ -69,7 +69,7 @@ export async function renderPlan(plan:DocumentPlan,answerFile=false,font=fontByt
  if(b.answer)for(const p of b.paths){doc.save().strokeColor("#aaaaaa").lineWidth(b.cell*.7).lineCap("round").moveTo(b.gridX+(p.startCol+.5)*b.cell,b.gridY+(p.startRow+.5)*b.cell).lineTo(b.gridX+(p.endCol+.5)*b.cell,b.gridY+(p.endRow+.5)*b.cell).stroke().restore();}
  for(let r=0;r<b.grid.length;r++)for(let c=0;c<b.grid[r].length;c++){const x=b.gridX+c*b.cell,y=b.gridY+r*b.cell;doc.rect(x,y,b.cell,b.cell).stroke();doc.fontSize(l.cellText);center(b.grid[r][c],x,y+(b.cell-doc.currentLineHeight())/2,b.cell,l.cellText);}
  }
- if(l.numbering&&page.kind!=="title")center(String(page.number),0,plan.height-l.margin-4,plan.width,10);
+ if(l.numbering&&page.kind!=="title")center(String(page.number),0,plan.height-l.margin-14,plan.width,10);
  }doc.end();}catch(e){(doc as unknown as import("node:stream").Readable).destroy();throw e;}
  const buffer=await complete;const actual=(buffer.toString("latin1").match(/\/Type\s*\/Page\b/g)||[]).length;if(actual!==pages.length||!buffer.includes(Buffer.from("/FontFile2")))throw Error("Rendered page count or font embedding failed");return buffer;
 }

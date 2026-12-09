@@ -27,7 +27,7 @@ try{
  await page.getByRole("button",{name:"Run preflight",exact:true}).click();await page.getByText("Current revision checked.",{exact:true}).waitFor();await page.screenshot({path:path.join(shots,"p04-composer.png"),fullPage:true});
  const checked=await api(layoutUrl);assert.equal(checked.plan.width,612);assert.equal(checked.plan.pages.length,21);assert.equal(checked.plan.answerPages.length,20);assert.deepEqual(checked.plan.errors,[]);
  const request={bookId:id,revision:checked.plan.revision,token:checked.token,acknowledged:true,key:randomUUID()};
- const saved=await api("/api/exports/studio",{method:"POST",data:request},201);assert.equal(saved.status,"completed");assert.equal(saved.files.length,2);
+ const saved=await api("/api/exports/studio",{method:"POST",data:request},201);await waitFor(async()=> (await api("/api/exports/"+saved.id)).status==="completed","Export job did not complete");assert.equal((await api("/api/exports/"+saved.id)).files.length,2);
  const again=await api("/api/exports/studio",{method:"POST",data:request},201);assert.equal(again.id,saved.id);
  const download=async(kind,ctx=context)=>ctx.request.get(origin+"/api/exports/"+saved.id+"/download?file="+kind);
  const first=await download("interior");assert.equal(first.status(),200);const bytes=await first.body();assert.ok(bytes.includes(Buffer.from("/FontFile2")));await writeFile(path.join(shots,"p04-letter.pdf"),bytes);
@@ -36,12 +36,13 @@ try{
  await api(layoutUrl,{method:"PATCH",data:{revision:checked.plan.revision,layout:next}});
  await api("/api/exports/studio",{method:"POST",data:{...request,key:randomUUID()}},409);
  const print=await api(layoutUrl);assert.deepEqual(print.plan.errors,[]);
- const printExport=await api("/api/exports/studio",{method:"POST",data:{bookId:id,revision:print.plan.revision,token:print.token,acknowledged:false,key:randomUUID()}},201);assert.equal(printExport.status,"completed");
+ const printExport=await api("/api/exports/studio",{method:"POST",data:{bookId:id,revision:print.plan.revision,token:print.token,acknowledged:false,key:randomUUID()}},201);await waitFor(async()=> (await api("/api/exports/"+printExport.id)).status==="completed","Print export job did not complete");
  const printPdf=await context.request.get(origin+"/api/exports/"+printExport.id+"/download");assert.equal(printPdf.status(),200);await writeFile(path.join(shots,"p04-print.pdf"),await printPdf.body());
  assert.deepEqual(await (await download("interior")).body(),bytes);
  const template=await api("/api/templates",{method:"POST",data:{name:"Composer print template",description:"Acceptance",layout:next}},201);
  const version=await api("/api/templates/"+template.id,{method:"PATCH",data:{input:{name:"Updated template",description:"",layout:classic}}},201);assert.notEqual(version.id,template.id);assert.deepEqual((await api(layoutUrl)).plan.layout,next);
  const foreign=await browser.newContext(),other=await foreign.newPage();await login(foreign,other);await api(layoutUrl,{},404,foreign);await api("/api/templates/"+template.id,{},404,foreign);await api("/api/exports/"+saved.id,{},404,foreign);assert.equal((await download("interior",foreign)).status(),403);await foreign.close();
+ await api("/api/exports/"+printExport.id,{method:"POST",data:{action:"remove",confirm:true}});assert.equal((await api("/api/exports/"+printExport.id)).status,"expired");await api("/api/exports/"+printExport.id,{method:"POST",data:{action:"retry"}});await waitFor(async()=> (await api("/api/exports/"+printExport.id)).status==="completed","Expired snapshot retry failed");
  await page.goto(origin+"/exports/"+saved.id);await page.getByRole("button",{name:"Files",exact:true}).click();await page.getByRole("link",{name:"Download interior",exact:true}).waitFor();await page.screenshot({path:path.join(shots,"p04-export.png"),fullPage:true});
  console.log("PASS Phase 04 measured 20-puzzle layout, separate PDF, immutable revision, stale preflight, print, template versions and ownership");
 }finally{if(worker&&worker.exitCode===null&&worker.signalCode===null){const exited=once(worker,"exit");worker.kill("SIGTERM");await Promise.race([exited,sleep(8000)]);if(worker.exitCode===null&&worker.signalCode===null){worker.kill("SIGKILL");await exited;}}await browser.close();await prisma.$disconnect();}
