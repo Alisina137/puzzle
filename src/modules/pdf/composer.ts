@@ -69,7 +69,7 @@ export function compose(book:SourceBook,input:LayoutPlan,font=fontBytes()):Docum
  const clueStep=lineH(Math.min(10,layout.body));
  const clueHeight=crossword?crosswordClues.length*clueStep+8:0;
  const cell=scramble||secretCode?1:Math.floor(Math.min((bw-4)/grid[0].length,(bh-top-clueHeight-5)/grid.length,nonogram?30:crossword?26:kakuro?42:sudoku?48:36)*100)/100;
- const minimum=scramble||secretCode?0:nonogram?Math.max(12,layout.cellText*1.35):kakuro?Math.max(17,layout.cellText*1.6):sudoku?Math.max(12,layout.cellText*1.5):crossword?Math.max(7,layout.cellText*1.2):maze?4:Math.max(layout.cellText*1.42,measure("W",layout.cellText)+4,lineH(layout.cellText)+2);
+ const minimum=scramble||secretCode?0:nonogram?Math.max(12,layout.cellText*(layout.largePrint?1.5:1.2)):kakuro?Math.max(17,layout.cellText*1.6):sudoku?Math.max(12,layout.cellText*1.5):crossword?Math.max(7,layout.cellText*1.2):maze?4:Math.max(layout.cellText*1.42,measure("W",layout.cellText)+4,lineH(layout.cellText)+2);
  if(cell<minimum)throw Error("Grid or word bank cannot fit at minimum readable size");
  const codeHints=secretCode?secretCode.hints.map(x=>x.code+"="+x.letter).join("  "):"";
  const codeRows=secretCode?secretCode.items.map((item,i)=>({number:item.number,encoded:item.codes.map(v=>String(v).padStart(2,"0")).join(" "),solution:(a as unknown as SecretCodeAnswer).words[i]?.word??""})):[];
