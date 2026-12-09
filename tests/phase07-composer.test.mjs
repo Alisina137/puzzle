@@ -25,6 +25,10 @@ test("Secret Code 20-puzzle 6x9 print workbook with canonical answers",async()=>
  assert.ok(p.pages.flatMap(v=>v.blocks).every(b=>b.secretCode?.rows.length===4));
  const pdf=await renderPlan(p);assert.ok(pdf.includes(Buffer.from("/FontFile2")));assert.equal(pdf.subarray(0,5).toString(),"%PDF-");
 });
+test("Expert Crossword A4 page is measured without clipped clue lines",()=>{
+ const p=compose(book("crossword",4,"Expert"),{...classic});assert.deepEqual(p.errors,[]);
+ for(const b of p.pages.flatMap(page=>page.blocks)){const clueEnd=b.crossword.clueY+b.crossword.clues.length*b.crossword.clueStep;assert.ok(clueEnd<=b.box.y+b.box.h-1,"Clue list exceeds page content box");assert.ok(b.cell>=Math.max(7,p.layout.cellText*1.2));}
+});
 test("Phase 07 separate answers and tamper blockers",async()=>{
  for(const type of ["crossword","secret-code"]){
   const b=book(type,4),p=compose(b,{...classic,answers:"separate"});
