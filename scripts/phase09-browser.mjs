@@ -29,10 +29,10 @@ try{
   await page.getByLabel("Kakuro grid size").selectOption(String(size));await page.getByLabel("Kakuro difficulty").selectOption(difficulty);
   await page.getByRole("button",{name:"Generate preview",exact:true}).click();await page.getByLabel("Kakuro puzzle").waitFor();
   await page.getByRole("button",{name:"Show solution",exact:true}).click();await page.getByLabel("Kakuro solution").waitFor();
-  await page.screenshot({path:path.join(shots,"p08-kakuro-"+size+"-lab.png"),fullPage:true});
+  await page.screenshot({path:path.join(shots,"p09-kakuro-"+size+"-lab.png"),fullPage:true});
   const a=await api("/api/generators/kakuro/preview",{method:"POST",data:{settings,seed}});
   const b=await api("/api/generators/kakuro/preview",{method:"POST",data:{settings,seed}});
-  assert.deepEqual(a.data,b.data);assert.deepEqual(a.answer,b.answer);assert.deepEqual(validateKakuro(a.data,a.answer),[]);assert.equal(solveKakuro(a.data.grid).count,1);
+  assert.deepEqual(a.data,b.data);assert.deepEqual(a.answer,b.answer);assert.deepEqual(validateKakuro(a.data,a.answer),[]);assert.equal(solveKakuro(a.data).count,1);
   await api("/api/generators/kakuro/preview",{method:"POST",data:{settings:{...settings,size:6},seed}},400);
   const badInput={title:"Invalid Kakuro size",theme:"animals",targetAudience:"Adults",difficultyLevel:difficulty,puzzleCount:1,productType:"worksheet",layout:{pageSize:"A4",solutionPlacement:"back"},engine:{type:"kakuro",settings:{...settings,size:6},seed}};
   await api("/api/projects",{method:"POST",data:{key:randomUUID(),input:badInput}},400);
@@ -42,8 +42,8 @@ try{
   await page.getByRole("button",{name:"Continue",exact:true}).click();
   assert.equal(await page.getByLabel("Puzzle engine").inputValue(),"kakuro");
   assert.equal(await page.getByLabel("Kakuro difficulty").inputValue(),difficulty);
-  assert.equal(await page.getByLabel("Grid size").inputValue(),String(size));
-  await page.screenshot({path:path.join(shots,"p08-kakuro-"+size+"-wizard.png"),fullPage:true});
+  assert.equal(await page.getByLabel("Kakuro grid size").inputValue(),String(size));
+  await page.screenshot({path:path.join(shots,"p09-kakuro-"+size+"-wizard.png"),fullPage:true});
   const baseSeed=61203+size,engine={type:"kakuro",settings,seed:baseSeed},input={title:"Verified Kakuro "+size+"x"+size,theme:"animals",targetAudience:"Adults",difficultyLevel:difficulty,puzzleCount:3,productType:"book",layout:{pageSize:"A4",solutionPlacement:"back"},engine};
   const project=await api("/api/projects",{method:"POST",data:{key:randomUUID(),input}},201);
   await api("/api/books/"+project.id+"/generate",{method:"POST"});
@@ -52,7 +52,7 @@ try{
   assert.equal(book.bookPuzzles.length,3);
   for(let i=0;i<3;i++){const slot=book.bookPuzzles[i];assert.equal(slot.puzzle.type,"kakuro");assert.deepEqual(validateKakuro(slot.puzzleVersion.data,slot.solution.data),[]);const expected=generateKakuro(settings,null,subSeed(baseSeed,i,0));assert.deepEqual(slot.puzzleVersion.data,JSON.parse(JSON.stringify({...expected.data,_studioAnswer:expected.answer})));}
   await page.goto(origin+"/projects/"+project.id);await page.getByLabel("Kakuro puzzle").first().waitFor();await page.getByRole("button",{name:"Solutions",exact:true}).click();await page.getByLabel("Kakuro solution").first().waitFor();
-  await page.screenshot({path:path.join(shots,"p08-kakuro-"+size+"-solutions.png"),fullPage:true});
+  await page.screenshot({path:path.join(shots,"p09-kakuro-"+size+"-solutions.png"),fullPage:true});
   const url="/api/projects/"+project.id,first=book.bookPuzzles[0],old=await api(url),versions=url+"/puzzles/"+first.id+"/versions";
   const candidate=await api(versions,{method:"POST",data:{action:"prepare",revision:old.updatedAt}});assert.deepEqual(validateKakuro(candidate.data,candidate.answer),[]);
   await api(versions,{method:"POST",data:{action:"accept",id:candidate.id,revision:old.updatedAt}});
@@ -65,7 +65,7 @@ try{
   const pdf=await context.request.get(origin+"/api/exports/"+exportRow.id+"/download?file=interior");assert.equal(pdf.status(),200);assert.equal((await pdf.body()).subarray(0,5).toString(),"%PDF-");
   await page.setViewportSize({width:390,height:844});await page.goto(origin+"/generators/kakuro");await page.getByRole("button",{name:"Generate preview"}).click();await page.getByLabel("Kakuro puzzle").waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),"Kakuro "+size+" causes mobile overflow");
-  await page.screenshot({path:path.join(shots,"p08-kakuro-"+size+"-phone.png"),fullPage:true});await page.setViewportSize({width:1440,height:900});
+  await page.screenshot({path:path.join(shots,"p09-kakuro-"+size+"-phone.png"),fullPage:true});await page.setViewportSize({width:1440,height:900});
  }
  assert.deepEqual(errors,[]);
  console.log("PASS Phase 09: Kakuro 4x4, 6x6 and 9x9 authenticated Lab, presets, seed, uniqueness, wizard, worker, versions, reorder, solutions, vector PDFs and mobile widths");
