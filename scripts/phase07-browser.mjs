@@ -51,7 +51,7 @@ try{
   await page.getByRole("button",{name:"Create "+label+" project"}).click();
   await page.waitForURL(u=>u.pathname==="/projects/new");
   await page.getByLabel("Project title").waitFor();
-  await until(async()=>Boolean((await page.getByLabel("Project title").inputValue()).trim()),"Wizard recipe/title did not hydrate");
+  await until(async()=>{const title=await page.getByLabel("Project title").inputValue();return title.includes(label);},"Wizard did not replace stale draft title with "+label);
   await page.getByRole("button",{name:"Continue",exact:true}).click();
   await page.getByLabel("Puzzle engine").waitFor();
   assert.equal(await page.getByLabel("Puzzle engine").inputValue(),engine);
