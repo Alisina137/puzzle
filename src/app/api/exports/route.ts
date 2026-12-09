@@ -41,12 +41,12 @@ export async function GET(req: NextRequest) {
     } else {
       // Get all exports for the user
       exports = await prisma.export.findMany({
-        where: { userId: session.user.id },
+        where: { userId: session.user.id,book:{userId:session.user.id} },
         orderBy: { createdAt: 'desc' },
       });
     }
 
-    return Response.json({ success: true, data: exports });
+    return Response.json({ success: true, data: exports.map(e=>{const {options,...safe}=e as typeof e & {options?:unknown};const o=options as {studio?:number;plan?:{title:string;revision:string;layout:unknown;pages:unknown[]}}|undefined;return {...safe,...(o?.studio===1&&o.plan?{title:o.plan.title,revision:o.plan.revision,layout:o.plan.layout,pageCount:o.plan.pages.length}:{})}}) });
   } catch (error: any) {
     console.error('Error fetching exports:', error);
     return Response.json(

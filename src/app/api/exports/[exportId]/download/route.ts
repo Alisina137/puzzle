@@ -46,6 +46,7 @@ export async function GET(
       );
     }
 
+    if(exportRecord.format==="studio-pdf"){const {downloadStudio,StudioExportError}=await import("@/modules/export/studio-export");try{const f=await downloadStudio(session.user.id,exportId,new URL(req.url).searchParams.get("file")||"interior");return new Response(new Uint8Array(f.buffer),{headers:{"Content-Type":"application/pdf","Content-Disposition":pdfDisposition(f.title),"Cache-Control":"private, no-store","Content-Length":String(f.buffer.length)}})}catch(e){return Response.json({error:e instanceof StudioExportError?e.message:"File unavailable"},{status:e instanceof StudioExportError?e.status:503})}}
     const filepath=ExportService.getDownloadPath(exportId);
     if(!filepath)return Response.json({error:"Export file is not on this computer. Open the book and export it again."},{status:404});
     const fileBuffer=await fs.promises.readFile(filepath).catch(error=>{

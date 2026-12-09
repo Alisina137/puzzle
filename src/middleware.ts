@@ -15,4 +15,4 @@ export default function middleware(req:NextRequest,event:NextFetchEvent){
   }
   return protect(req as Parameters<typeof protect>[0],event);
 }
-export const config={matcher:["/api/:path*","/dashboard/:path*","/books/:path*","/settings/:path*","/help/:path*","/projects/:path*","/jobs/:path*","/generators/:path*","/library/:path*"]};
+export const config={matcher:["/api/:path*","/dashboard/:path*","/books/:path*","/settings/:path*","/help/:path*","/projects/:path*","/jobs/:path*","/generators/:path*","/library/:path*","/templates/:path*","/exports/:path*"]};

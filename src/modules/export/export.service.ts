@@ -201,6 +201,7 @@ export class ExportService {
     const oldExports = await prisma.export.findMany({
       where: {
         status: "completed",
+        format: {not:"studio-pdf"},
         completedAt: {
           lt: cutoff,
         },
