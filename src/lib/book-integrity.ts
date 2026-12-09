@@ -1,3 +1,5 @@
+import {validateCrossword,type CrosswordPayload,type CrosswordAnswer} from "./engines/crossword";
+import {validateSecretCode,type SecretCodePayload,type SecretCodeAnswer} from "./engines/secret-code";
 import {validateScramble,type ScramblePayload,type ScrambleAnswer} from "./engines/word-scramble";
 import {validateMaze,type MazePayload,type MazeAnswer} from "./engines/maze";
 import {validateStandard,type WordSearchPayload,type WordSearchAnswer} from "./engines/word-search";
@@ -28,11 +30,11 @@ export function validateWordSearch(content: unknown, solution: unknown): string[
 }
 export function validatePuzzleContent(content:unknown,solution:unknown):string[]{
  const p=content as {engine?:string}|null;
- return p?.engine==="maze"?validateMaze(p as MazePayload,solution as MazeAnswer):p?.engine==="word-scramble"?validateScramble(p as ScramblePayload,solution as ScrambleAnswer):validateWordSearch(content,solution);
+ return p?.engine==="crossword"?validateCrossword(p as CrosswordPayload,solution as CrosswordAnswer):p?.engine==="secret-code"?validateSecretCode(p as SecretCodePayload,solution as SecretCodeAnswer):p?.engine==="maze"?validateMaze(p as MazePayload,solution as MazeAnswer):p?.engine==="word-scramble"?validateScramble(p as ScramblePayload,solution as ScrambleAnswer):validateWordSearch(content,solution);
 }
 export function puzzleContentIdentity(content:unknown):string{
  const p=content as {engine?:string;cells?:unknown;grid?:unknown}|null;
- return JSON.stringify(p?.engine==="maze"?p.cells:p?.engine==="word-scramble"?{items:(p as {items?:unknown}).items}:p?.grid??null);
+ return JSON.stringify(p?.engine==="crossword"?{grid:p.grid,entries:(p as {entries?:unknown}).entries}:p?.engine==="secret-code"?{items:(p as {items?:unknown}).items,hints:(p as {hints?:unknown}).hints}:p?.engine==="maze"?p.cells:p?.engine==="word-scramble"?{items:(p as {items?:unknown}).items}:p?.grid??null);
 }
 export function isCompleteBook(expected:number,actual:number,invalid:number):boolean {
   return Number.isInteger(expected) && expected>0 && expected===actual && invalid===0;
