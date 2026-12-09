@@ -3,12 +3,33 @@
 @tailwind utilities;
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #F6F7FA;
+  --foreground: #172033;
+  --studio-brand: #4338CA;
+  --studio-brand-hover: #3730A3;
+  --studio-brand-soft: #EEF2FF;
+  --studio-surface: #FFFFFF;
+  --studio-muted: #475569;
+  --studio-border: #D5DBE5;
+  --studio-focus: #4F46E5;
+  --studio-success: #166534;
+  --studio-warning: #92400E;
+  --studio-error: #B91C1C;
 }
+body { background: var(--background); color: var(--foreground); font-family: Arial, Helvetica, sans-serif; }
+.studio-shell { background: var(--background); }
+.studio-primary { min-height:44px; padding: 10px 16px; background: var(--studio-brand); color:white; border-radius:8px; font-size:14px; font-weight:600; }
+.studio-primary:hover { background: var(--studio-brand-hover); }
+.studio-icon-button { display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; border-radius:8px; color:var(--studio-muted); }
+.studio-icon-button:hover { background:#F1F5F9; color:var(--foreground); }
+.studio-panel { background:var(--studio-surface); border:1px solid var(--studio-border); border-radius:12px; padding:20px; }
+.studio-shell :focus-visible { outline:2px solid var(--studio-focus); outline-offset:2px; }
+@media (prefers-reduced-motion:reduce) { .studio-shell *, .studio-shell *::before, .studio-shell *::after { animation-duration:0.01ms !important; transition-duration:0.01ms !important; } }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
-}
+.studio-field { display:block; width:100%; min-height:44px; border:1px solid var(--studio-border); border-radius:8px; padding:10px 12px; background:white; color:var(--foreground); font-size:14px; }
+.studio-secondary { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:9px 14px; border:1px solid var(--studio-border); border-radius:8px; background:white; color:var(--foreground); font-size:14px; font-weight:600; }
+.studio-secondary:hover { background:#f1f5f9; }
+.studio-primary:disabled,.studio-secondary:disabled { opacity:.55; cursor:not-allowed; }
+.studio-shell dialog::backdrop { background:rgba(15,23,42,.5); }
+.studio-shell { overflow-wrap:anywhere; }
+.studio-shell button,.studio-shell a { touch-action:manipulation; }

@@ -64,11 +64,15 @@ export const authOptions: NextAuthOptions = {
   ],
 
   callbacks: {
-    async jwt({ token, user }) {
+    async jwt({ token, user, trigger }) {
       if (user) {
         token.id = user.id;
       }
 
+      if(trigger==="update"&&typeof token.id==="string"){
+        const current=await prisma.user.findUnique({where:{id:token.id},select:{name:true}});
+        if(current)token.name=current.name;
+      }
       return token;
     },
 

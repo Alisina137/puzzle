@@ -4,7 +4,7 @@ import { ToastProvider } from "@/components/providers/ToastProvider";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Puzzle Book Generator",
+  title: "PuzzleForge Studio",
   description: "Create themed puzzle books with ease",
 };
 
