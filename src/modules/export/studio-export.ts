@@ -4,7 +4,7 @@ import {createHash,randomUUID} from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {withOwnedBookLock} from "@/modules/book/book-lock";
-import {studioMetadata,mergeStudio,editableStatus} from "@/lib/project-contract";
+import {studioMetadata,mergeStudio,editableStatus,projectLayout} from "@/lib/project-contract";
 import {classic,planSchema,type DocumentPlan,type LayoutPlan} from "@/lib/composer-contract";
 import {readSource} from "@/modules/pdf/composer-source";
 import {compose,digest,renderPlan} from "@/modules/pdf/composer";
@@ -14,12 +14,13 @@ const json=(x:unknown)=>JSON.parse(JSON.stringify(x)) as Prisma.InputJsonValue;
 type FileInfo={kind:"interior"|"answers";name:string;bytes:number;sha256:string};
 type Snapshot={studio:1;keyDigest:string;preflight:string;plan:DocumentPlan;files:FileInfo[];error?:string;lease?:string;started?:number};
 export function snapshotOf(value:unknown):Snapshot|null{const s=value as Snapshot|null;return s?.studio===1&&s.plan&&Array.isArray(s.files)?s:null;}
+function defaultLayout(value:unknown):LayoutPlan{const legacy=projectLayout(value);return {...classic,size:legacy?.pageSize??"A4",answers:legacy?.solutionPlacement??"back"};}
 export async function currentPlan(owner:string,id:string,override?:LayoutPlan){
  const b=await prisma.book.findFirst({where:{id,userId:owner},select:{generationSettings:true}});
  if(!b)throw new StudioExportError("Project unavailable",404);
  const source=await readSource(id,owner);if(!source)throw new StudioExportError("Project unavailable",404);
  const saved=planSchema.safeParse(studioMetadata(b.generationSettings).composer);
- const plan=compose(source,override??(saved.success?saved.data:classic));return {plan,token:digest(plan)};
+ const plan=compose(source,override??(saved.success?saved.data:defaultLayout(b.generationSettings)));return {plan,token:digest(plan)};
 }
 export async function savePlan(owner:string,id:string,revision:string,layout:LayoutPlan){
  if(!await prisma.book.findFirst({where:{id,userId:owner}}))throw new StudioExportError("Project unavailable",404);
@@ -33,7 +34,7 @@ export async function createStudioExport(owner:string,bookId:string,revision:str
  await withOwnedBookLock(bookId,owner,async tx=>{const exists=await tx.export.findUnique({where:{id}});if(exists){if(exists.userId!==owner||snapshotOf(exists.options)?.keyDigest!==keyDigest)throw new StudioExportError("Export key conflict");return;}
  const b=await tx.book.findUniqueOrThrow({where:{id:bookId}});const source=await readSource(bookId,owner,tx);if(!source||source.revision!==revision)throw new StudioExportError("Stale preflight: run checks again");
  const stored=planSchema.safeParse(studioMetadata(b.generationSettings).composer);
- const plan=compose(source,stored.success?stored.data:classic);
+ const plan=compose(source,stored.success?stored.data:defaultLayout(b.generationSettings));
  if(digest(plan)!==token)throw new StudioExportError("Stale preflight: run checks again");
  if(plan.errors.length||plan.warnings.length&&!acknowledged)throw new StudioExportError("Resolve blockers and acknowledge warnings before export");
  const options:Snapshot={studio:1,keyDigest,preflight:token,plan,files:[]};

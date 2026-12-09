@@ -18,7 +18,7 @@ export async function createProject(owner:string,input:ProjectInput,key:string){
  const snapshot=input.engine?await snapshotResource(owner,input.engine.source):null;
  if(snapshot&&input.engine&&snapshot.entries.filter(e=>e.normalized.length<=input.engine!.settings.size&&e.normalized.length>=2).length<input.engine.settings.count)throw new ResourceError("Not enough distinct eligible words");
  const engine=input.engine&&snapshot?{version:1,settings:input.engine.settings,seed:input.engine.seed??randomBytes(4).readInt32LE(),snapshot}:null;
- const settings=mergeStudio(config??{}, {createDigest:digest,productType:input.productType,layout:input.layout,revision:0,...(engine?{engine,rightsApproved:snapshot!.approved}:{})});
+ const settings=mergeStudio(config??{}, {createDigest:digest,productType:input.productType,layout:input.layout,revision:0,...(input.composer?{composer:input.composer}:{}),...(engine?{engine,rightsApproved:snapshot!.approved}:{})});
  try{return await prisma.book.create({data:{id,userId:owner,title:input.title,theme:snapshot?.name.slice(0,100)||input.theme,puzzleCount:input.puzzleCount,targetAudience:input.targetAudience,difficultyLevel:input.difficultyLevel,status:"draft",generationSettings:json(settings)}});}
  catch(error){if(!(error instanceof Prisma.PrismaClientKnownRequestError)||error.code!=="P2002")throw error;const book=await prisma.book.findFirst({where:{id,userId:owner}});if(!book||studioMetadata(book.generationSettings).createDigest!==digest)throw new ProjectConflict("Creation key already used");return book;}
 }

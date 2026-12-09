@@ -9,7 +9,14 @@ export type SourceBook={title:string;revision:string;count:number;status:string;
 export const digest=(v:unknown)=>createHash("sha256").update(JSON.stringify(v)).digest("hex");
 export function fontBytes(){
  const choices=[process.env.PUZZLE_PRINT_FONT,process.platform==="win32"?path.join(process.env.WINDIR||"C:\\Windows","Fonts","arial.ttf"):undefined,"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"].filter((p):p is string=>!!p);
- for(const f of choices){try{const bytes=fs.readFileSync(f);if(bytes.length<10000000)return bytes;}catch{}}
+ for(const f of choices){try{
+  const bytes=fs.readFileSync(f);
+  if(bytes.length>10000000||bytes.length<12||bytes.readUInt32BE(0)!==0x00010000)throw Error("Invalid TTF");
+  let permitted=false;
+  for(let i=0;i<bytes.readUInt16BE(4);i++){const o=12+i*16;if(o+16>bytes.length)break;if(bytes.toString("ascii",o,o+4)==="OS/2"){const start=bytes.readUInt32BE(o+8),length=bytes.readUInt32BE(o+12);if(start+length>bytes.length||length<10)break;const flags=bytes.readUInt16BE(start+8);permitted=!(flags&(0x0002|0x0100|0x0200));break;}}
+  if(!permitted)throw Error("Font does not permit this embedding mode");
+  return bytes;
+ }catch{if(process.env.PUZZLE_PRINT_FONT)throw Error("Configured font is not an eligible embeddable TTF");}}
  throw Error("No approved local print font found. Configure PUZZLE_PRINT_FONT with a licensed embeddable TTF.");
 }
 type Grid={grid:string[][];words:string[];engine?:string;displayWords?:{display:string}[];settings?:{caseStyle?:string}};
@@ -39,6 +46,7 @@ export function compose(book:SourceBook,input:LayoutPlan,font=fontBytes()):Docum
  const grid=d.settings?.caseStyle==="lower"?d.grid.map(r=>r.map(c=>c.toLowerCase())):d.grid;
  const words=d.displayWords?.map(e=>e.display)||d.words;
  try{const lines=answer?[]:wrap(words.join(" · "),layout.body,bw-8);
+ if(measure((answer?"Solution ":"Puzzle ")+s.number,layout.titleSize)>bw-8)throw Error("Puzzle heading does not fit");
  const titleH=lineH(layout.titleSize),wordsH=lines.length*lineH(layout.body),top=titleH+wordsH+12;
  const cell=Math.floor(Math.min((bw-4)/grid[0].length,(bh-top-5)/grid.length,36)*100)/100;
  const minimum=Math.max(layout.cellText*1.42,measure("W",layout.cellText)+4,lineH(layout.cellText)+2);
@@ -71,5 +79,5 @@ export async function renderPlan(plan:DocumentPlan,answerFile=false,font=fontByt
  }
  if(l.numbering&&page.kind!=="title")center(String(page.number),0,plan.height-l.margin-14,plan.width,10);
  }doc.end();}catch(e){(doc as unknown as import("node:stream").Readable).destroy();throw e;}
- const buffer=await complete;const actual=(buffer.toString("latin1").match(/\/Type\s*\/Page\b/g)||[]).length;if(actual!==pages.length||!buffer.includes(Buffer.from("/FontFile2")))throw Error("Rendered page count or font embedding failed");return buffer;
+ const buffer=await complete;const actual=(buffer.toString("latin1").match(/\/Type\s*\/Page\b/g)||[]).length;const boxes=[...buffer.toString("latin1").matchAll(/\/MediaBox\s*\[0\s+0\s+([\d.]+)\s+([\d.]+)\]/g)];if(buffer.subarray(0,5).toString()!=="%PDF-"||!buffer.subarray(-1024).includes(Buffer.from("%%EOF"))||actual!==pages.length||boxes.length!==pages.length||boxes.some(b=>Math.abs(Number(b[1])-plan.width)>.01||Math.abs(Number(b[2])-plan.height)>.01)||!buffer.includes(Buffer.from("/FontFile2")))throw Error("Rendered page count or font embedding failed");return buffer;
 }
