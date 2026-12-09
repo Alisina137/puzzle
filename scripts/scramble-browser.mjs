@@ -27,8 +27,8 @@ try{
  await page.goto(origin+"/login");await page.locator("#login-email").fill(email);await page.locator("#login-password").fill(password);await page.getByRole("button",{name:"Sign In",exact:true}).click();await page.waitForURL(u=>u.pathname==="/dashboard");
  await page.goto(origin+"/generators");await page.getByRole("link",{name:"Create puzzle",exact:true}).last().click();await page.waitForURL(u=>u.pathname==="/generators/word-scramble");
  await page.getByLabel("Difficulty preset").selectOption("Easy");
- await page.getByRole("button",{name:"Generate preview",exact:true}).click();await page.getByLabel("Word Scramble puzzle").waitFor();
- await page.getByRole("button",{name:"Show answers",exact:true}).click();await page.getByLabel("Word Scramble with answers").waitFor();
+ await page.getByRole("button",{name:"Generate preview",exact:true}).click();await page.locator('[aria-label="Word Scramble puzzle"]').waitFor();
+ await page.getByRole("button",{name:"Show answers",exact:true}).click();await page.locator('[aria-label="Word Scramble with answers"]').waitFor();
  await page.screenshot({path:path.join(shots,"p06-scramble-lab.png"),fullPage:true});
  const settings=scramblePreset("Easy"),source={type:"system",id:"animals"};
  const a=await api("/api/generators/word-scramble/preview",{method:"POST",data:{settings,source,seed:941}});
