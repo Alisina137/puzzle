@@ -1,0 +1,3 @@
+# Phase 10 — Nonogram (in progress)
+
+Phase 10 begins with clue-only generation, an independent bounded exact solver, signed deterministic seeds, strict validation and an authenticated preview API. Planned sizes: 5×5, 10×10, 15×15; four density presets, optional rotational symmetry. Density presets are not human-calibrated difficulty. Generated patterns are abstract rather than named illustrations. The feature branch implements release registry, project recipe persistence, worker and revision flows, responsive Lab/project views, measured print composer, vector PDF and separate answer files. Unit, PDF and authenticated browser acceptance tests are wired into stabilization. All regression gates must pass before merge.
