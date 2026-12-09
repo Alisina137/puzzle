@@ -22,11 +22,35 @@ try{
  await api("/api/generators/mirror-drawing/preview",{method:"POST",data:{settings:{size:8,difficulty:"Easy",axis:"vertical"},seed:33}},401);
  const email="mirror-drawing-"+randomUUID()+"@example.test",password="Disposable-mirror-drawing-password",owner=await prisma.user.create({data:{email,name:"Mirror Drawing tester",password:await bcrypt.hash(password,10)}});
  await page.goto(origin+"/login");await page.locator("#login-email").fill(email);await page.locator("#login-password").fill(password);await page.getByRole("button",{name:"Sign In",exact:true}).click();await page.waitForURL(u=>u.pathname==="/dashboard");
+ const geometry={size:8,axis:"vertical",description:"Original two-line angular half outline",segments:[[[4,1],[2,3]],[[2,3],[4,6]]]},assetInput={name:"Original test asset",geometry,rights:{kind:"own",note:"Created for isolated browser test",attested:true}};
+ await api("/api/library/visual-assets",{method:"POST",data:{...assetInput,rights:{...assetInput.rights,attested:false}}},400);
+ await api("/api/library/visual-assets",{method:"POST",data:{...assetInput,geometry:{...geometry,segments:[[[7,1],[2,3]],geometry.segments[1]]}}},400);
+ const asset=await api("/api/library/visual-assets",{method:"POST",data:assetInput},201);
+ assert.ok((await api("/api/library/visual-assets")).items.some(x=>x.id===asset.id));
+ const settings0={size:8,axis:"vertical",difficulty:"Easy"};
+ const privatePreview=await api("/api/generators/mirror-drawing/preview",{method:"POST",data:{settings:settings0,assetId:asset.id,seed:42}});
+ assert.deepEqual(privatePreview.data.segments,geometry.segments);
+ await api("/api/generators/mirror-drawing/preview",{method:"POST",data:{settings:{...settings0,axis:"horizontal"},assetId:asset.id,seed:42}},400);
+ const stranger=await browser.newContext(),strangerPage=await stranger.newPage();
+ const strangerEmail="mirror-other-"+randomUUID()+"@example.test";await prisma.user.create({data:{email:strangerEmail,name:"Other owner",password:await bcrypt.hash(password,10)}});
+ await strangerPage.goto(origin+"/login");await strangerPage.locator("#login-email").fill(strangerEmail);await strangerPage.locator("#login-password").fill(password);await strangerPage.getByRole("button",{name:"Sign In",exact:true}).click();await strangerPage.waitForURL(u=>u.pathname==="/dashboard");
+ const otherAssets=await stranger.request.get(origin+"/api/library/visual-assets");assert.equal(otherAssets.status(),200);assert.equal((await otherAssets.json()).items.length,0);
+ const otherPreview=await stranger.request.post(origin+"/api/generators/mirror-drawing/preview",{data:{settings:settings0,assetId:asset.id,seed:42}});assert.equal(otherPreview.status(),404);
+ await stranger.close();
+ const privateInput={title:"Private Mirror Drawing worksheet",theme:"animals",targetAudience:"Adults",difficultyLevel:"Easy",puzzleCount:1,productType:"worksheet",layout:{pageSize:"A4",solutionPlacement:"back"},engine:{type:"mirror-drawing",settings:settings0,assetId:asset.id,seed:42}};
+ await api("/api/projects",{method:"POST",data:{key:randomUUID(),input:{...privateInput,puzzleCount:2}}},400);
+ const privateProject=await api("/api/projects",{method:"POST",data:{key:randomUUID(),input:privateInput}},201);
  worker=spawn(process.execPath,["--import","tsx","src/workers/generation.worker.ts"],{stdio:"inherit",env:process.env});
+ await api("/api/books/"+privateProject.id+"/generate",{method:"POST"});
+ await until(async()=>{const b=await prisma.book.findUnique({where:{id:privateProject.id}});if(b?.status==="failed")throw Error("Private asset generation failed");return b?.status==="ready"?b:null},"Private asset worker timed out");
+ const privateBook=await prisma.book.findUniqueOrThrow({where:{id:privateProject.id},include:{bookPuzzles:{include:{puzzleVersion:true,solution:true}}}});assert.deepEqual(privateBook.bookPuzzles[0].puzzleVersion.data.segments,geometry.segments);
+ assert.deepEqual(validateMirror(privateBook.bookPuzzles[0].puzzleVersion.data,privateBook.bookPuzzles[0].solution.data),[]);
+ await page.goto(origin+"/library/visual-assets");await page.getByRole("heading",{name:"Original test asset"}).waitFor();
+ await page.screenshot({path:path.join(shots,"p11-private-assets.png"),fullPage:true});
  for(const size of [8,12,16]){
   const difficulty=size===8?"Easy":size===12?"Medium":"Hard",settings={size,difficulty,axis:"horizontal"},seed=4219+size;
   await page.goto(origin+"/generators");await page.locator('a[href="/generators/mirror-drawing"]').click();await page.waitForURL(u=>u.pathname==="/generators/mirror-drawing");
-  await page.getByLabel("Mirror Drawing grid size").selectOption(String(size));await page.getByLabel("Mirror Drawing difficulty").selectOption(difficulty);
+  await page.getByLabel("Mirror Drawing grid size").selectOption(String(size));await page.getByLabel("Mirror Drawing difficulty").selectOption(difficulty);await page.getByLabel("Mirror Drawing axis").selectOption(settings.axis);
   await page.getByRole("button",{name:"Generate preview",exact:true}).click();await page.getByLabel("Mirror Drawing puzzle").waitFor();
   await page.getByRole("button",{name:"Show solution",exact:true}).click();await page.getByLabel("Mirror Drawing solution").waitFor();
   await page.screenshot({path:path.join(shots,"p11-mirror-drawing-"+size+"-lab.png"),fullPage:true});
@@ -42,7 +66,7 @@ try{
   await page.getByRole("button",{name:"Continue",exact:true}).click();
   assert.equal(await page.getByLabel("Puzzle engine").inputValue(),"mirror-drawing");
   assert.equal(await page.getByLabel("Mirror Drawing difficulty").inputValue(),difficulty);
-  assert.equal(await page.getByLabel("Mirror Drawing grid size").inputValue(),String(size));
+  assert.equal(await page.getByLabel("Mirror Drawing grid size").inputValue(),String(size));assert.equal(await page.getByLabel("Mirror Drawing axis").inputValue(),settings.axis);
   await page.screenshot({path:path.join(shots,"p11-mirror-drawing-"+size+"-wizard.png"),fullPage:true});
   const baseSeed=61203+size,engine={type:"mirror-drawing",settings,seed:baseSeed},input={title:"Verified Mirror Drawing "+size+"x"+size,theme:"animals",targetAudience:"Adults",difficultyLevel:difficulty,puzzleCount:3,productType:"book",layout:{pageSize:"A4",solutionPlacement:"back"},engine};
   const project=await api("/api/projects",{method:"POST",data:{key:randomUUID(),input}},201);
@@ -68,7 +92,7 @@ try{
   await page.screenshot({path:path.join(shots,"p11-mirror-drawing-"+size+"-phone.png"),fullPage:true});await page.setViewportSize({width:1440,height:900});
  }
  assert.deepEqual(errors,[]);
- console.log("PASS Phase 11: Mirror Drawing 8x8, 12x12 and 16x16 authenticated Lab, presets, seed, uniqueness, wizard, worker, versions, reorder, solutions, vector PDFs and mobile widths");
+ console.log("PASS Phase 11: Mirror Drawing 8x8, 12x12 and 16x16 authenticated Lab, presets, seed, reflection, wizard, worker, versions, reorder, solutions, vector PDFs and mobile widths");
 }finally{
  if(worker&&worker.exitCode===null&&worker.signalCode===null){const exit=once(worker,"exit");worker.kill("SIGTERM");await Promise.race([exit,sleep(8000)]);if(worker.exitCode===null&&worker.signalCode===null){worker.kill("SIGKILL");await exit;}}
  await browser.close();await prisma.$disconnect();

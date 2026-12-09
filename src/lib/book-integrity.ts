@@ -1,4 +1,4 @@
-import {validateMirror,segmentKey,type MirrorPayload,type MirrorAnswer} from "./engines/mirror-drawing";
+import {validateMirror,segmentKey,segmentSchema,type MirrorPayload,type MirrorAnswer} from "./engines/mirror-drawing";
 import {validateNonogram,type NonogramPayload,type NonogramAnswer} from "./engines/nonogram";
 import {validateKakuro,type KakuroPayload,type KakuroAnswer} from "./engines/kakuro";
 import {validateSudoku,type SudokuPayload,type SudokuAnswer} from "./engines/sudoku";
@@ -38,7 +38,7 @@ export function validatePuzzleContent(content:unknown,solution:unknown):string[]
 }
 export function puzzleContentIdentity(content:unknown):string{
  const p=content as {engine?:string;cells?:unknown;grid?:unknown}|null;
- return JSON.stringify(p?.engine==="mirror-drawing"?{size:(p as MirrorPayload).settings?.size,axis:(p as MirrorPayload).settings?.axis,segments:Array.isArray((p as MirrorPayload).segments)?(p as MirrorPayload).segments.map(segmentKey).sort():null}:p?.engine==="nonogram"?{rowClues:(p as NonogramPayload).rowClues,columnClues:(p as NonogramPayload).columnClues}:p?.engine==="kakuro"?{grid:p.grid}:p?.engine==="sudoku"?{grid:p.grid}:p?.engine==="crossword"?{grid:p.grid,entries:(p as {entries?:unknown}).entries}:p?.engine==="secret-code"?{items:(p as {items?:unknown}).items,hints:(p as {hints?:unknown}).hints}:p?.engine==="maze"?p.cells:p?.engine==="word-scramble"?{items:(p as {items?:unknown}).items}:p?.grid??null);
+ return JSON.stringify(p?.engine==="mirror-drawing"?{size:(p as MirrorPayload).settings?.size,axis:(p as MirrorPayload).settings?.axis,segments:Array.isArray((p as MirrorPayload).segments)&&(p as MirrorPayload).segments.every(s=>segmentSchema.safeParse(s).success)?(p as MirrorPayload).segments.map(segmentKey).sort():null}:p?.engine==="nonogram"?{rowClues:(p as NonogramPayload).rowClues,columnClues:(p as NonogramPayload).columnClues}:p?.engine==="kakuro"?{grid:p.grid}:p?.engine==="sudoku"?{grid:p.grid}:p?.engine==="crossword"?{grid:p.grid,entries:(p as {entries?:unknown}).entries}:p?.engine==="secret-code"?{items:(p as {items?:unknown}).items,hints:(p as {hints?:unknown}).hints}:p?.engine==="maze"?p.cells:p?.engine==="word-scramble"?{items:(p as {items?:unknown}).items}:p?.grid??null);
 }
 export function isCompleteBook(expected:number,actual:number,invalid:number):boolean {
   return Number.isInteger(expected) && expected>0 && expected===actual && invalid===0;
