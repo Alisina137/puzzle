@@ -35,7 +35,9 @@ export function validateSecretCode(data:SecretCodePayload,answer:SecretCodeAnswe
   if(usedWords.has(a.word)||usedCodes.has(item.codes.join("-")))errors.push("Duplicate encoded word");
   usedWords.add(a.word);usedCodes.add(item.codes.join("-"));
  }
- const expected=answer.alphabet.map((code,i)=>({code,letter:String.fromCharCode(65+i)})).sort((a,b)=>a.code-b.code).slice(0,s.revealed);
+ const used=new Set(answer.words.flatMap(row=>[...row.word]));
+ const expected=answer.alphabet.map((code,i)=>({code,letter:String.fromCharCode(65+i)})).filter(row=>used.has(row.letter)).sort((a,b)=>a.code-b.code).slice(0,s.revealed);
+ if(expected.length!==s.revealed)errors.push("Insufficient distinct letters for decoder hints");
  if(JSON.stringify(data.hints)!==JSON.stringify(expected))errors.push("Incorrect decoder hints");
  return [...new Set(errors)];
 }
@@ -46,7 +48,9 @@ export function generateSecretCode(settings:SecretCodeSettings,source:Entry[],se
  if(pool.length<s.count)throw Error("Not enough distinct eligible Secret Code words");
  const rng=seeded(seed),alphabet=mix(Array.from({length:26},(_,i)=>i+1),rng),words=mix(pool,rng).slice(0,s.count);
  const items:SecretCodeItem[]=words.map((word,i)=>({number:i+1,codes:[...word].map(ch=>alphabet[ch.charCodeAt(0)-65]),checksum:checksum(word,seed,i+1)}));
- const hints=alphabet.map((code,i)=>({code,letter:String.fromCharCode(65+i)})).sort((a,b)=>a.code-b.code).slice(0,s.revealed);
+ const used=new Set(words.flatMap(word=>[...word]));
+ const hints=alphabet.map((code,i)=>({code,letter:String.fromCharCode(65+i)})).filter(row=>used.has(row.letter)).sort((a,b)=>a.code-b.code).slice(0,s.revealed);
+ if(hints.length!==s.revealed)throw Error("Not enough distinct letters to reveal useful decoder hints");
  const data:SecretCodePayload={engine:"secret-code",version:1,seed,settings:s,items,hints};
  const answer:SecretCodeAnswer={words:words.map((word,i)=>({number:i+1,word})),alphabet};
  const problems=validateSecretCode(data,answer);if(problems.length)throw Error("Invalid generated Secret Code: "+problems.join("; "));
