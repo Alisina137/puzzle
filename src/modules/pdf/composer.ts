@@ -49,6 +49,7 @@ export function compose(book:SourceBook,input:LayoutPlan,font=fontBytes()):Docum
  const renderGroup=(pages:Page[],slots:SourceSlot[],answer:boolean)=>{
  const page=newPage(pages,answer?"answers":"puzzles"),cols=layout.density===4?2:1,rows=layout.density===1?1:2,gap=12,bw=(w-(cols-1)*gap)/cols,bh=(h-(rows-1)*gap)/rows;
  for(let i=0;i<slots.length;i++){const s=slots[i],d=s.data as Grid,a=s.answer as Paths,x=page.marginLeft+(i%cols)*(bw+gap),y=layout.margin+Math.floor(i/cols)*(bh+gap);
+ const sudoku=(d as unknown as SudokuPayload).engine==="sudoku"?d as unknown as SudokuPayload:null;
  const crossword=(d as unknown as CrosswordPayload).engine==="crossword"?d as unknown as CrosswordPayload:null;
  const secretCode=(d as unknown as SecretCodePayload).engine==="secret-code"?d as unknown as SecretCodePayload:null;
  const scramble=(d as unknown as ScramblePayload).engine==="word-scramble"?d as unknown as ScramblePayload:null;
@@ -56,7 +57,7 @@ export function compose(book:SourceBook,input:LayoutPlan,font=fontBytes()):Docum
  const maze=isMaze?d as unknown as MazePayload:null;
  const grid=(scramble||secretCode)?[[""]]:sudoku?sudoku.grid.map(row=>row.map(v=>v?String(v):"")):crossword?crossword.grid.map(row=>row.map(ch=>ch??"")):maze?Array.from({length:maze.settings.rows},()=>Array<string>(maze.settings.columns).fill("")):d.settings?.caseStyle==="lower"?d.grid.map(r=>r.map(c=>c.toLowerCase())):d.grid;
  const words=scramble||maze||crossword||secretCode||sudoku?[]:d.displayWords?.map(e=>e.display)||d.words;
- try{const lines=answer||scramble||crossword||secretCode?[]:wrap(words.join(" · "),layout.body,bw-8);
+ try{const lines=answer||scramble||crossword||secretCode||sudoku?[]:wrap(words.join(" · "),layout.body,bw-8);
  if(measure((answer?"Solution ":"Puzzle ")+s.number,layout.titleSize)>bw-8)throw Error("Puzzle heading does not fit");
  const titleH=lineH(layout.titleSize),wordsH=lines.length*lineH(layout.body),top=titleH+wordsH+12;
  const crosswordClues=crossword?[...crossword.entries.filter(e=>e.direction==="across").map(e=>"Across "+e.number+": "+e.clue),...crossword.entries.filter(e=>e.direction==="down").map(e=>"Down "+e.number+": "+e.clue)].flatMap(v=>wrap(v,Math.min(10,layout.body),bw-8)):[];
