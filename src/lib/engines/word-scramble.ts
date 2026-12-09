@@ -9,7 +9,7 @@ export const scrambleSettingsSchema=z.object({
  caseStyle:z.enum(["upper","lower"]).default("upper")
 }).strict().refine(s=>s.minLength<=s.maxLength,"Minimum length exceeds maximum length");
 export type ScrambleSettings=z.infer<typeof scrambleSettingsSchema>;
-export type ScrambleItem={number:number;scrambled:string;hint:string};
+export type ScrambleItem={number:number;scrambled:string;hint:string;answerChecksum:string};
 export type ScramblePayload={engine:"word-scramble";version:1;seed:number;settings:ScrambleSettings;items:ScrambleItem[]};
 export type ScrambleAnswer={words:{number:number;word:string}[]};
 export function scramblePreset(level:string):ScrambleSettings{
@@ -20,6 +20,7 @@ export function scramblePreset(level:string):ScrambleSettings{
 }
 function permute<T>(items:T[],rng:()=>number){const copy=[...items];for(let i=copy.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[copy[i],copy[j]]=[copy[j],copy[i]];}return copy;}
 function letters(word:string){return [...word].sort().join("");}
+function checksum(word:string,seed:number,number:number){let h=2166136261>>>0;for(const ch of seed+":"+number+":"+word){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return (h>>>0).toString(16).padStart(8,"0");}
 function scramble(word:string,rng:()=>number):string{
  for(let i=0;i<24;i++){const value=permute([...word],rng).join("");if(value!==word)return value;}
  // A non-uniform word with two or more distinct letters is always scrambleable.
@@ -42,6 +43,7 @@ export function validateScramble(data:ScramblePayload,answer:ScrambleAnswer):str
   seen.add(w);scrambles.add(display);
   const hint=s.hint==="first-letter"?w[0]:s.hint==="length"?String(w.length):"";
   if(item.hint!==hint)errors.push("Incorrect hint");
+  if(item.answerChecksum!==checksum(w,data.seed,i+1))errors.push("Canonical answer checksum mismatch");
  }
  return [...new Set(errors)];
 }
@@ -54,7 +56,7 @@ export function generateScramble(settings:ScrambleSettings,source:Entry[],seed:n
   new Set(v.normalized).size>=2&&normalizeEntries([v.display],true).entries[0]?.normalized===v.normalized).map(v=>[letters(v.normalized),v])).values()];
  if(entries.length<s.count)throw Error("Not enough distinct eligible words for Word Scramble");
  const rng=seeded(seed),selected=permute(entries,rng).slice(0,s.count);
- const items:ScrambleItem[]=selected.map((entry,i)=>({number:i+1,scrambled:scramble(entry.normalized,rng),hint:s.hint==="first-letter"?entry.normalized[0]:s.hint==="length"?String(entry.normalized.length):""}));
+ const items:ScrambleItem[]=selected.map((entry,i)=>({number:i+1,scrambled:scramble(entry.normalized,rng),hint:s.hint==="first-letter"?entry.normalized[0]:s.hint==="length"?String(entry.normalized.length):"",answerChecksum:checksum(entry.normalized,seed,i+1)}));
  const answer:ScrambleAnswer={words:selected.map((entry,i)=>({number:i+1,word:entry.normalized}))};
  const data:ScramblePayload={engine:"word-scramble",version:1,seed,settings:s,items};
  const errors=validateScramble(data,answer);if(errors.length)throw Error("Generated Word Scramble is invalid: "+errors.join("; "));
