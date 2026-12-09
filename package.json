@@ -21,7 +21,7 @@
     "dev:all": "concurrently --kill-others --names web,worker \"npm run dev\" \"npm run worker\"",
     "doctor": "node --env-file=.env scripts/doctor.mjs",
     "test:reliability": "node --test tests/read-retry.test.mjs",
-    "test:stabilization": "node --import tsx --test tests/stabilization.test.mjs tests/read-retry.test.mjs tests/final-stabilization.test.mjs tests/closure.test.mjs tests/studio-foundation.test.mjs tests/project-contract.test.mjs tests/engine-registry.test.mjs tests/composer.test.mjs tests/maze.test.mjs tests/maze-composer.test.mjs tests/word-scramble.test.mjs tests/word-scramble-composer.test.mjs",
+    "test:stabilization": "node --import tsx --test tests/stabilization.test.mjs tests/read-retry.test.mjs tests/final-stabilization.test.mjs tests/closure.test.mjs tests/studio-foundation.test.mjs tests/project-contract.test.mjs tests/engine-registry.test.mjs tests/composer.test.mjs tests/maze.test.mjs tests/maze-composer.test.mjs tests/word-scramble.test.mjs tests/word-scramble-composer.test.mjs tests/phase07-engines.test.mjs tests/phase07-composer.test.mjs",
     "audit:integrity": "node --env-file=.env --import tsx scripts/audit-integrity.mjs",
     "verify:recovery": "node --env-file-if-exists=.env --import tsx scripts/verify-recovery.ts"
   },
