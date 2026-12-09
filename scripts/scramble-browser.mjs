@@ -25,7 +25,7 @@ try{
  const email="scramble-"+randomUUID()+"@example.test",password="Disposable-word-scramble-password";
  const owner=await prisma.user.create({data:{email,name:"Scramble tester",password:await bcrypt.hash(password,10)}});
  await page.goto(origin+"/login");await page.locator("#login-email").fill(email);await page.locator("#login-password").fill(password);await page.getByRole("button",{name:"Sign In",exact:true}).click();await page.waitForURL(u=>u.pathname==="/dashboard");
- await page.goto(origin+"/generators");await page.getByRole("link",{name:"Create puzzle",exact:true}).last().click();await page.waitForURL(u=>u.pathname==="/generators/word-scramble");
+ await page.goto(origin+"/generators");await page.locator('a[href="/generators/word-scramble"]').click();await page.waitForURL(u=>u.pathname==="/generators/word-scramble");
  await page.getByLabel("Difficulty preset").selectOption("Easy");
  await page.getByRole("button",{name:"Generate preview",exact:true}).click();await page.locator('[aria-label="Word Scramble puzzle"]').waitFor();
  await page.getByRole("button",{name:"Show answers",exact:true}).click();await page.locator('[aria-label="Word Scramble with answers"]').waitFor();
