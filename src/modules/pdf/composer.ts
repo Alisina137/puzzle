@@ -4,6 +4,7 @@ import path from "node:path";
 import {createHash} from "node:crypto";
 import {sizes,planSchema,type LayoutPlan,type DocumentPlan,type Page,type RenderBlock} from "@/lib/composer-contract";
 import {validatePuzzleContent,puzzleContentIdentity} from "@/lib/book-integrity";
+import type {KakuroPayload,KakuroAnswer} from "@/lib/engines/kakuro";
 import type {SudokuPayload,SudokuAnswer} from "@/lib/engines/sudoku";
 import type {CrosswordPayload,CrosswordAnswer} from "@/lib/engines/crossword";
 import type {SecretCodePayload,SecretCodeAnswer} from "@/lib/engines/secret-code";
@@ -36,7 +37,7 @@ export function compose(book:SourceBook,input:LayoutPlan,font=fontBytes()):Docum
  if(layout.purpose==="print"&&(layout.size==="A4"||layout.size==="Letter"))warnings.push("Verify your publisher accepts this trim size.");
  const low=book.slots.filter(s=>s.qualityScore!==undefined&&s.qualityScore<50).map(s=>s.number);if(low.length)warnings.push("Review low quality scores for puzzles "+low.join(", ")+".");
  const seen=new Set<string>();
- for(let i=0;i<book.slots.length;i++){const s=book.slots[i];const k=puzzleContentIdentity(s.data);if(s.number!==i+1||s.puzzleId!==s.versionPuzzleId||(s.type!=="sudoku"&&s.type!=="wordsearch"&&s.type!=="maze"&&s.type!=="wordscramble"&&s.type!=="crossword"&&s.type!=="secretcode")||!s.valid||validatePuzzleContent(s.data,s.answer).length)errors.push("Puzzle "+(i+1)+": invalid content, numbering or answer.");if(seen.has(k))errors.push("Puzzle "+(i+1)+": duplicate grid.");seen.add(k);}
+ for(let i=0;i<book.slots.length;i++){const s=book.slots[i];const k=puzzleContentIdentity(s.data);if(s.number!==i+1||s.puzzleId!==s.versionPuzzleId||(s.type!=="kakuro"&&s.type!=="sudoku"&&s.type!=="wordsearch"&&s.type!=="maze"&&s.type!=="wordscramble"&&s.type!=="crossword"&&s.type!=="secretcode")||!s.valid||validatePuzzleContent(s.data,s.answer).length)errors.push("Puzzle "+(i+1)+": invalid content, numbering or answer.");if(seen.has(k))errors.push("Puzzle "+(i+1)+": duplicate grid.");seen.add(k);}
  if(errors.length)return result;
  const doc=new PDFDocument({autoFirstPage:false});doc.font(font);
  // Use actual embedded font metrics for every line and cell.
@@ -49,22 +50,23 @@ export function compose(book:SourceBook,input:LayoutPlan,font=fontBytes()):Docum
  const renderGroup=(pages:Page[],slots:SourceSlot[],answer:boolean)=>{
  const page=newPage(pages,answer?"answers":"puzzles"),cols=layout.density===4?2:1,rows=layout.density===1?1:2,gap=12,bw=(w-(cols-1)*gap)/cols,bh=(h-(rows-1)*gap)/rows;
  for(let i=0;i<slots.length;i++){const s=slots[i],d=s.data as Grid,a=s.answer as Paths,x=page.marginLeft+(i%cols)*(bw+gap),y=layout.margin+Math.floor(i/cols)*(bh+gap);
+ const kakuro=(d as unknown as KakuroPayload).engine==="kakuro"?d as unknown as KakuroPayload:null;
  const sudoku=(d as unknown as SudokuPayload).engine==="sudoku"?d as unknown as SudokuPayload:null;
  const crossword=(d as unknown as CrosswordPayload).engine==="crossword"?d as unknown as CrosswordPayload:null;
  const secretCode=(d as unknown as SecretCodePayload).engine==="secret-code"?d as unknown as SecretCodePayload:null;
  const scramble=(d as unknown as ScramblePayload).engine==="word-scramble"?d as unknown as ScramblePayload:null;
  const isMaze=(d as unknown as MazePayload).engine==="maze";
  const maze=isMaze?d as unknown as MazePayload:null;
- const grid=(scramble||secretCode)?[[""]]:sudoku?sudoku.grid.map(row=>row.map(v=>v?String(v):"")):crossword?crossword.grid.map(row=>row.map(ch=>ch??"")):maze?Array.from({length:maze.settings.rows},()=>Array<string>(maze.settings.columns).fill("")):d.settings?.caseStyle==="lower"?d.grid.map(r=>r.map(c=>c.toLowerCase())):d.grid;
- const words=scramble||maze||crossword||secretCode||sudoku?[]:d.displayWords?.map(e=>e.display)||d.words;
- try{const lines=answer||scramble||crossword||secretCode||sudoku?[]:wrap(words.join(" · "),layout.body,bw-8);
+ const grid=(scramble||secretCode)?[[""]]:kakuro?kakuro.grid.map(row=>row.map(cell=>cell.kind==="white"&&cell.given?String(cell.given):"")):sudoku?sudoku.grid.map(row=>row.map(v=>v?String(v):"")):crossword?crossword.grid.map(row=>row.map(ch=>ch??"")):maze?Array.from({length:maze.settings.rows},()=>Array<string>(maze.settings.columns).fill("")):d.settings?.caseStyle==="lower"?d.grid.map(r=>r.map(c=>c.toLowerCase())):d.grid;
+ const words=scramble||maze||crossword||secretCode||sudoku||kakuro?[]:d.displayWords?.map(e=>e.display)||d.words;
+ try{const lines=answer||scramble||crossword||secretCode||sudoku||kakuro?[]:wrap(words.join(" · "),layout.body,bw-8);
  if(measure((answer?"Solution ":"Puzzle ")+s.number,layout.titleSize)>bw-8)throw Error("Puzzle heading does not fit");
  const titleH=lineH(layout.titleSize),wordsH=lines.length*lineH(layout.body),top=titleH+wordsH+12;
  const crosswordClues=crossword?[...crossword.entries.filter(e=>e.direction==="across").map(e=>"Across "+e.number+": "+e.clue),...crossword.entries.filter(e=>e.direction==="down").map(e=>"Down "+e.number+": "+e.clue)].flatMap(v=>wrap(v,Math.min(10,layout.body),bw-8)):[];
  const clueStep=lineH(Math.min(10,layout.body));
  const clueHeight=crossword?crosswordClues.length*clueStep+8:0;
- const cell=scramble||secretCode?1:Math.floor(Math.min((bw-4)/grid[0].length,(bh-top-clueHeight-5)/grid.length,crossword?26:sudoku?48:36)*100)/100;
- const minimum=scramble||secretCode?0:sudoku?Math.max(12,layout.cellText*1.5):crossword?Math.max(7,layout.cellText*1.2):maze?4:Math.max(layout.cellText*1.42,measure("W",layout.cellText)+4,lineH(layout.cellText)+2);
+ const cell=scramble||secretCode?1:Math.floor(Math.min((bw-4)/grid[0].length,(bh-top-clueHeight-5)/grid.length,crossword?26:kakuro?42:sudoku?48:36)*100)/100;
+ const minimum=scramble||secretCode?0:kakuro?Math.max(17,layout.cellText*1.6):sudoku?Math.max(12,layout.cellText*1.5):crossword?Math.max(7,layout.cellText*1.2):maze?4:Math.max(layout.cellText*1.42,measure("W",layout.cellText)+4,lineH(layout.cellText)+2);
  if(cell<minimum)throw Error("Grid or word bank cannot fit at minimum readable size");
  const codeHints=secretCode?secretCode.hints.map(x=>x.code+"="+x.letter).join("  "):"";
  const codeRows=secretCode?secretCode.items.map((item,i)=>({number:item.number,encoded:item.codes.map(v=>String(v).padStart(2,"0")).join(" "),solution:(a as unknown as SecretCodeAnswer).words[i]?.word??""})):[];
@@ -72,7 +74,7 @@ export function compose(book:SourceBook,input:LayoutPlan,font=fontBytes()):Docum
  if(secretCode){if(codeRowHeight<Math.max(16,layout.body*1.5))throw Error("Secret Code rows cannot fit");if(measure(codeHints,Math.min(10,layout.body))>bw-8)throw Error("Secret Code hint key too wide");for(const row of codeRows)if(measure(row.encoded,Math.min(layout.body,11))>bw-8)throw Error("Code row too wide for page");}
  const rowHeight=scramble?Math.min(30,(bh-top-10)/scramble.items.length):0;
  if(scramble){if(rowHeight<Math.max(16,layout.body*1.35))throw Error("Word Scramble rows cannot fit at readable size");for(let i=0;i<scramble.items.length;i++){const item=scramble.items[i],solution=(a as unknown as ScrambleAnswer).words[i]?.word??"";const display=(answer?solution:item.scrambled)+(item.hint&&!answer?"  ("+item.hint+")":"");if(measure(String(item.number)+". "+display,layout.body)>bw-12)throw Error("Word Scramble answer too wide for page");}}
- page.blocks.push({...(sudoku?{sudoku:{size:sudoku.settings.size,boxRows:sudoku.settings.size===6?2:sudoku.settings.size===4?2:3,boxCols:sudoku.settings.size===6?3:sudoku.settings.size===4?2:3,givens:sudoku.grid,solved:(a as unknown as SudokuAnswer).grid}}:{}),...(crossword?{crossword:{filled:crossword.grid.map(row=>row.map(ch=>ch!==null)),numbers:crossword.grid.map((row,r)=>row.map((ch,c)=>ch===null?null:crossword.entries.find(e=>e.row===r&&e.col===c)?.number??null)),clues:crosswordClues,clueY:y+top+crossword.settings.size*cell+8,clueStep}}:{}),...(secretCode?{secretCode:{rows:codeRows,hints:codeHints,rowHeight:codeRowHeight}}:{}),...(scramble?{scramble:{rows:scramble.items.map((item,i)=>({...item,scrambled:scramble.settings.caseStyle==="lower"?item.scrambled.toLowerCase():item.scrambled,hint:scramble.settings.caseStyle==="lower"?item.hint.toLowerCase():item.hint,solution:scramble.settings.caseStyle==="lower"?(a as unknown as ScrambleAnswer).words[i].word.toLowerCase():(a as unknown as ScrambleAnswer).words[i].word})),rowHeight}}:{}),...(maze?{maze:{cells:maze.cells,path:(a as unknown as MazeAnswer).path}}:{}),number:s.number,label:(answer?"Solution ":"Puzzle ")+s.number,grid,words,paths:answer&&!maze&&!scramble&&!crossword&&!secretCode&&!sudoku?a.words:[],box:{x,y,w:bw,h:bh},gridX:x+(bw-grid[0].length*cell)/2,gridY:y+top,cell,lines,answer,versionId:s.versionId});
+ page.blocks.push({...(kakuro?{kakuro:{cells:kakuro.grid,solved:(a as unknown as KakuroAnswer).grid,size:kakuro.settings.size}}:{}),...(sudoku?{sudoku:{size:sudoku.settings.size,boxRows:sudoku.settings.size===6?2:sudoku.settings.size===4?2:3,boxCols:sudoku.settings.size===6?3:sudoku.settings.size===4?2:3,givens:sudoku.grid,solved:(a as unknown as SudokuAnswer).grid}}:{}),...(crossword?{crossword:{filled:crossword.grid.map(row=>row.map(ch=>ch!==null)),numbers:crossword.grid.map((row,r)=>row.map((ch,c)=>ch===null?null:crossword.entries.find(e=>e.row===r&&e.col===c)?.number??null)),clues:crosswordClues,clueY:y+top+crossword.settings.size*cell+8,clueStep}}:{}),...(secretCode?{secretCode:{rows:codeRows,hints:codeHints,rowHeight:codeRowHeight}}:{}),...(scramble?{scramble:{rows:scramble.items.map((item,i)=>({...item,scrambled:scramble.settings.caseStyle==="lower"?item.scrambled.toLowerCase():item.scrambled,hint:scramble.settings.caseStyle==="lower"?item.hint.toLowerCase():item.hint,solution:scramble.settings.caseStyle==="lower"?(a as unknown as ScrambleAnswer).words[i].word.toLowerCase():(a as unknown as ScrambleAnswer).words[i].word})),rowHeight}}:{}),...(maze?{maze:{cells:maze.cells,path:(a as unknown as MazeAnswer).path}}:{}),number:s.number,label:(answer?"Solution ":"Puzzle ")+s.number,grid,words,paths:answer&&!maze&&!scramble&&!crossword&&!secretCode&&!sudoku&&!kakuro?a.words:[],box:{x,y,w:bw,h:bh},gridX:x+(bw-grid[0].length*cell)/2,gridY:y+top,cell,lines,answer,versionId:s.versionId});
  }catch(e){errors.push("Page "+page.number+", puzzle "+s.number+": "+(e instanceof Error?e.message:"Layout does not fit")+". Choose fewer puzzles per page or a larger size.");}
  }};
  try{
