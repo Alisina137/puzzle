@@ -2,7 +2,8 @@
 import {useState,useMemo} from "react";
 import Link from "next/link";
 import {DashboardLayout} from "@/components/layout/DashboardLayout";
-import {generateMaze,mazePreset,subSeed} from "@/lib/engines/maze";
+import {generateMaze,mazePreset} from "@/lib/engines/maze";
+import {subSeed} from "@/lib/engines/word-search";
 import {MazeCanvas} from "@/components/engines/MazeCanvas";
 export default function MazeLab(){
  const [difficulty,setDifficulty]=useState("Medium"),[rows,setRows]=useState(14),[columns,setColumns]=useState(14),[seed,setSeed]=useState(12345),[show,setShow]=useState(false);
