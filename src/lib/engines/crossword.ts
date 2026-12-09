@@ -48,6 +48,9 @@ export function validateCrossword(data:CrosswordPayload,answer:CrosswordAnswer):
  if(!Array.isArray(data.entries)||data.entries.length!==s.count||!Array.isArray(answer?.words)||answer.words.length!==s.count||JSON.stringify(answer.grid)!==JSON.stringify(data.grid))return ["Incorrect crossword answer or entry count"];
  const rebuilt=Array.from({length:s.size},()=>Array<string|null>(s.size).fill(null));
  const numbers=new Set<string>(),tokens=new Set<string>();
+ const starts=new Map<string,number>();let nextNumber=1;
+ const ordered=[...data.entries].sort((a,b)=>a.row-b.row||a.col-b.col||(a.direction==="across"?-1:1)-(b.direction==="across"?-1:1));
+ for(const e of ordered){if(!e||!Number.isInteger(e.row)||!Number.isInteger(e.col))continue;const key=e.row+":"+e.col;if(!starts.has(key))starts.set(key,nextNumber++);if(e.number!==starts.get(key))errors.push("Incorrect crossword clue numbering");}
  for(let i=0;i<data.entries.length;i++){
   const e=data.entries[i],a=answer.words[i];
   if(!e||!a||!Number.isInteger(e.row)||!Number.isInteger(e.col)||!Number.isInteger(e.number)||!["across","down"].includes(e.direction)||!alphabet.test(e.word)||e.word.length<s.minLength||e.word.length>s.maxLength||a.word!==e.word||a.number!==e.number||a.direction!==e.direction){errors.push("Invalid crossword answer or entry");continue;}
@@ -70,6 +73,11 @@ export function validateCrossword(data:CrosswordPayload,answer:CrosswordAnswer):
  const queue=[...cells].slice(0,1),seen=new Set(queue);
  for(let head=0;head<queue.length;head++){const [r,c]=queue[head].split(":").map(Number);for(const [nr,nc] of [[r-1,c],[r+1,c],[r,c-1],[r,c+1]]){const key=nr+":"+nc;if(cells.has(key)&&!seen.has(key)){seen.add(key);queue.push(key);}}}
  if(seen.size!==cells.size)errors.push("Disconnected crossword");
+ const intended=new Set(data.entries.filter(e=>e&&Number.isInteger(e.row)&&Number.isInteger(e.col)).map(e=>e.row+":"+e.col+":"+e.direction+":"+e.word?.length));
+ for(const direction of ["across","down"] as const){const dr=direction==="down"?1:0,dc=direction==="across"?1:0;for(let r=0;r<s.size;r++)for(let c=0;c<s.size;c++){
+  if(data.grid[r][c]===null||occupied(data.grid,r-dr,c-dc))continue;let length=0;for(let rr=r,cc=c;rr<s.size&&cc<s.size&&data.grid[rr][cc]!==null;rr+=dr,cc+=dc)length++;
+  if(length>1&&!intended.has(r+":"+c+":"+direction+":"+length))errors.push("Unclued contiguous crossword run");
+ }}
  if(!data.entries.some(e=>e.direction==="across")||!data.entries.some(e=>e.direction==="down"))errors.push("Both clue directions required");
  return [...new Set(errors)];
 }
