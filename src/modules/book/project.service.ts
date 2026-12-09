@@ -4,7 +4,7 @@ import {snapshotResource,ResourceError} from "@/modules/library/resource.service
 import {randomBytes,createHash,randomUUID} from "node:crypto";
 import {withOwnedBookLock} from "./book-lock";
 import {mergeStudio,studioMetadata,editableStatus,type ProjectInput,type ProjectLayout} from "@/lib/project-contract";
-import {validateWordSearch} from "@/lib/book-integrity";
+import {validatePuzzleContent,puzzleContentIdentity} from "@/lib/book-integrity";
 import {ConfigTemplateService} from "@/modules/config";
 export class ProjectConflict extends Error{}
 export class ProjectMissing extends Error{}
@@ -15,10 +15,11 @@ export async function createProject(owner:string,input:ProjectInput,key:string){
  const existing=await prisma.book.findFirst({where:{id,userId:owner}});
  if(existing){if(studioMetadata(existing.generationSettings).createDigest!==digest)throw new ProjectConflict("Creation key already used for different settings");return existing;}
  const config=await ConfigTemplateService.getRecommendation(input.targetAudience,input.difficultyLevel);
- const snapshot=input.engine?await snapshotResource(owner,input.engine.source):null;
- if(snapshot&&input.engine&&snapshot.entries.filter(e=>e.normalized.length<=input.engine!.settings.size&&e.normalized.length>=2).length<input.engine.settings.count)throw new ResourceError("Not enough distinct eligible words");
- const engine=input.engine&&snapshot?{version:1,settings:input.engine.settings,seed:input.engine.seed??randomBytes(4).readInt32LE(),snapshot}:null;
- const settings=mergeStudio(config??{}, {createDigest:digest,productType:input.productType,layout:input.layout,revision:0,...(input.composer?{composer:input.composer}:{}),...(engine?{engine,rightsApproved:snapshot!.approved}:{})});
+ const snapshot=input.engine&&"source" in input.engine?await snapshotResource(owner,input.engine.source):null;
+ const wordSettings=input.engine&&"source" in input.engine?input.engine.settings:null;
+ if(snapshot&&wordSettings&&snapshot.entries.filter(e=>e.normalized.length<=wordSettings.size&&e.normalized.length>=2).length<wordSettings.count)throw new ResourceError("Not enough distinct eligible words");
+ const engine=input.engine?("source" in input.engine?{type:"word-search",version:1,settings:input.engine.settings,seed:input.engine.seed??randomBytes(4).readInt32LE(),snapshot}:{type:"maze",version:1,settings:input.engine.settings,seed:input.engine.seed??randomBytes(4).readInt32LE()}):null;
+ const settings=mergeStudio(config??{}, {createDigest:digest,productType:input.productType,layout:input.layout,revision:0,...(input.composer?{composer:input.composer}:{}),...(engine?{engine,rightsApproved:snapshot?.approved??true}:{})});
  try{return await prisma.book.create({data:{id,userId:owner,title:input.title,theme:snapshot?.name.slice(0,100)||input.theme,puzzleCount:input.puzzleCount,targetAudience:input.targetAudience,difficultyLevel:input.difficultyLevel,status:"draft",generationSettings:json(settings)}});}
  catch(error){if(!(error instanceof Prisma.PrismaClientKnownRequestError)||error.code!=="P2002")throw error;const book=await prisma.book.findFirst({where:{id,userId:owner}});if(!book||studioMetadata(book.generationSettings).createDigest!==digest)throw new ProjectConflict("Creation key already used");return book;}
 }
@@ -34,8 +35,8 @@ export async function mutateProject(owner:string,id:string,input:{action:"save"|
   if(input.action==="delete"){if(b.status!=="archived"||input.confirmation!==b.title)throw new ProjectConflict("Archive the project and type its exact title");if(await tx.export.count({where:{bookId:id}}))throw new ProjectConflict("This project has export history. Keep it archived to preserve its files.");await tx.book.delete({where:{id}});return {id,deleted:true};}
   if(input.action==="duplicate"){const duplicateId="project-"+hash([owner,id,input.key??randomUUID()]).slice(0,48);const prior=await tx.book.findFirst({where:{id:duplicateId,userId:owner}});if(prior)return prior;const copy=await tx.book.create({data:{id:duplicateId,userId:owner,title:b.title.slice(0,113)+" (copy)",theme:b.theme,puzzleCount:b.puzzleCount,status:"draft",targetAudience:b.targetAudience,difficultyLevel:b.difficultyLevel,generationSettings:json(mergeStudio(b.generationSettings,{createDigest:null,previousStatus:null,revision:0}))}});
    const source=await tx.bookPuzzle.findMany({where:{bookId:id},include:{puzzle:true,puzzleVersion:true,solution:true},orderBy:{position:"asc"}});
-   if(source.some(p=>p.puzzleId!==p.puzzleVersion.puzzleId||!p.solution||p.solution.isValid===false||validateWordSearch(p.puzzleVersion.data,p.solution.data).length))throw new ProjectConflict("Repair invalid solutions before duplicating");
-   if(new Set(source.map(p=>JSON.stringify((p.puzzleVersion.data as {grid?:unknown}).grid))).size!==source.length)throw new ProjectConflict("Repair duplicate puzzles before duplicating");
+   if(source.some(p=>p.puzzleId!==p.puzzleVersion.puzzleId||!p.solution||p.solution.isValid===false||validatePuzzleContent(p.puzzleVersion.data,p.solution.data).length))throw new ProjectConflict("Repair invalid solutions before duplicating");
+   if(new Set(source.map(p=>puzzleContentIdentity(p.puzzleVersion.data))).size!==source.length)throw new ProjectConflict("Repair duplicate puzzles before duplicating");
    const rows=source.map((p,i)=>({p,position:i,puzzleId:randomUUID(),versionId:randomUUID(),linkId:randomUUID(),data:json({...p.puzzleVersion.data as object,_studioAnswer:p.solution!.data})}));
    for(let i=0;i<rows.length;i+=25){
     const batch=rows.slice(i,i+25);

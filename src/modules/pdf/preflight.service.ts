@@ -1,5 +1,5 @@
 import {studioMetadata} from "@/lib/project-contract";
-import { validateWordSearch } from "@/lib/book-integrity";
+import { validatePuzzleContent ,puzzleContentIdentity} from "@/lib/book-integrity";
 import { prisma } from '@/lib/prisma';
 import { PreflightResult, PreflightCheck, KDPRequirements } from './preflight.types.js';
 import PDFDocument from 'pdfkit';
@@ -72,7 +72,7 @@ export class KDPPreflight {
     checks.push(this.checkPageCount(book.bookPuzzles.length));
     checks.push(this.checkPuzzleCount(book));
     checks.push(this.checkSolutions(book.bookPuzzles));
-    const keys=book.bookPuzzles.map(link=>JSON.stringify((link.puzzleVersion.data as any)?.grid));
+    const keys=book.bookPuzzles.map(link=>puzzleContentIdentity(link.puzzleVersion.data));
     const duplicates=keys.length-new Set(keys).size;
     checks.push({name:'Duplicate grids',passed:duplicates===0,message:duplicates?duplicates+' duplicate grids need regeneration':'No exact duplicate grids',severity:duplicates?'error':'info'});
     checks.push(this.checkPuzzleQuality(book.bookPuzzles));
@@ -192,7 +192,7 @@ export class KDPPreflight {
    * Check solutions
    */
   private static checkSolutions(bookPuzzles: any[]): PreflightCheck {
-    const missingSolutions = bookPuzzles.filter((bp) => bp.puzzleVersion.puzzleId!==bp.puzzleId || bp.solution?.isValid===false || validateWordSearch(bp.puzzleVersion.data,bp.solution?.data).length>0);
+    const missingSolutions = bookPuzzles.filter((bp) => bp.puzzleVersion.puzzleId!==bp.puzzleId || bp.solution?.isValid===false || validatePuzzleContent(bp.puzzleVersion.data,bp.solution?.data).length>0);
 
     if (missingSolutions.length > 0) {
       return {

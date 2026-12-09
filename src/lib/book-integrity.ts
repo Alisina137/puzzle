@@ -1,3 +1,4 @@
+import {validateMaze,type MazePayload,type MazeAnswer} from "./engines/maze";
 import {validateStandard,type WordSearchPayload,type WordSearchAnswer} from "./engines/word-search";
 export function validateWordSearch(content: unknown, solution: unknown): string[] {
   const p = (content ?? {}) as Record<string,unknown>;
@@ -23,6 +24,14 @@ export function validateWordSearch(content: unknown, solution: unknown): string[
   }
   if(p.engine==="word-search")errors.push(...validateStandard(p as unknown as WordSearchPayload,s as unknown as WordSearchAnswer));
   return errors;
+}
+export function validatePuzzleContent(content:unknown,solution:unknown):string[]{
+ const p=content as {engine?:string}|null;
+ return p?.engine==="maze"?validateMaze(p as MazePayload,solution as MazeAnswer):validateWordSearch(content,solution);
+}
+export function puzzleContentIdentity(content:unknown):string{
+ const p=content as {engine?:string;cells?:unknown;grid?:unknown}|null;
+ return JSON.stringify(p?.engine==="maze"?p.cells:p?.grid??null);
 }
 export function isCompleteBook(expected:number,actual:number,invalid:number):boolean {
   return Number.isInteger(expected) && expected>0 && expected===actual && invalid===0;
