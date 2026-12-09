@@ -16,7 +16,8 @@ export async function createProject(owner:string,input:ProjectInput,key:string){
  if(existing){if(studioMetadata(existing.generationSettings).createDigest!==digest)throw new ProjectConflict("Creation key already used for different settings");return existing;}
  const config=await ConfigTemplateService.getRecommendation(input.targetAudience,input.difficultyLevel);
  const snapshot=input.engine&&"source" in input.engine?await snapshotResource(owner,input.engine.source):null;
- if(snapshot&&input.engine&&"source" in input.engine&&snapshot.entries.filter(e=>e.normalized.length<=("source" in input.engine!?input.engine!.settings.size:25)&&e.normalized.length>=2).length<("source" in input.engine?input.engine.settings.count:0))throw new ResourceError("Not enough distinct eligible words");
+ const wordSettings=input.engine&&"source" in input.engine?input.engine.settings:null;
+ if(snapshot&&wordSettings&&snapshot.entries.filter(e=>e.normalized.length<=wordSettings.size&&e.normalized.length>=2).length<wordSettings.count)throw new ResourceError("Not enough distinct eligible words");
  const engine=input.engine?("source" in input.engine?{type:"word-search",version:1,settings:input.engine.settings,seed:input.engine.seed??randomBytes(4).readInt32LE(),snapshot}:{type:"maze",version:1,settings:input.engine.settings,seed:input.engine.seed??randomBytes(4).readInt32LE()}):null;
  const settings=mergeStudio(config??{}, {createDigest:digest,productType:input.productType,layout:input.layout,revision:0,...(input.composer?{composer:input.composer}:{}),...(engine?{engine,rightsApproved:snapshot?.approved??true}:{})});
  try{return await prisma.book.create({data:{id,userId:owner,title:input.title,theme:snapshot?.name.slice(0,100)||input.theme,puzzleCount:input.puzzleCount,targetAudience:input.targetAudience,difficultyLevel:input.difficultyLevel,status:"draft",generationSettings:json(settings)}});}
