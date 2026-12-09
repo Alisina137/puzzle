@@ -12,6 +12,10 @@ test("verified Word Scramble workbook with PDF answers and embedded font",async(
  assert.ok(plan.pages.flatMap(p=>p.blocks).every(b=>b.scramble?.rows.length===6&&b.scramble.rowHeight>=16));
  const pdf=await renderPlan(plan);assert.equal(pdf.subarray(0,5).toString(),"%PDF-");assert.ok(pdf.includes(Buffer.from("/FontFile2")));
 });
+test("Word Scramble 6x9 print interior is measured, valid and embedded",async()=>{
+ const plan=compose(book(20),{...classic,size:"6x9",purpose:"print",gutter:18});assert.deepEqual(plan.errors,[]);
+ const bytes=await renderPlan(plan);assert.ok(bytes.subarray(0,5).equals(Buffer.from("%PDF-")));assert.ok(bytes.includes(Buffer.from("/FontFile2")));assert.equal(plan.width,432);assert.equal(plan.height,648);
+});
 test("Word Scramble worksheet two-per-page and separate solution file",async()=>{
  const b=book(4),plan=compose(b,{...presets.compact,size:"Letter",answers:"separate"});
  assert.deepEqual(plan.errors,[]);assert.equal(plan.pages.length,3);assert.equal(plan.answerPages.length,2);
