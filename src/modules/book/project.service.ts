@@ -3,6 +3,7 @@ import {Prisma} from "@prisma/client";
 import {createHash,randomUUID} from "node:crypto";
 import {withOwnedBookLock} from "./book-lock";
 import {mergeStudio,studioMetadata,editableStatus,type ProjectInput,type ProjectLayout} from "@/lib/project-contract";
+import {validateWordSearch} from "@/lib/book-integrity";
 import {ConfigTemplateService} from "@/modules/config";
 export class ProjectConflict extends Error{}
 export class ProjectMissing extends Error{}
@@ -27,7 +28,20 @@ export async function mutateProject(owner:string,id:string,input:{action:"save"|
   if(input.action==="archive"){if(b.status==="archived")return b;return tx.book.update({where:{id},data:{status:"archived",generationSettings:json(mergeStudio(b.generationSettings,{previousStatus:b.status}))}});}
   if(input.action==="restore"){if(b.status!=="archived")throw new ProjectConflict("Project is not archived");const prior=studioMetadata(b.generationSettings).previousStatus;return tx.book.update({where:{id},data:{status:typeof prior==="string"&&["draft","ready","exported","failed","canceled"].includes(prior)?prior:"failed"}});}
   if(input.action==="delete"){if(b.status!=="archived"||input.confirmation!==b.title)throw new ProjectConflict("Archive the project and type its exact title");if(await tx.export.count({where:{bookId:id}}))throw new ProjectConflict("This project has export history. Keep it archived to preserve its files.");await tx.book.delete({where:{id}});return {id,deleted:true};}
-  if(input.action==="duplicate"){const duplicateId="project-"+hash([owner,id,input.key??randomUUID()]).slice(0,48);const prior=await tx.book.findFirst({where:{id:duplicateId,userId:owner}});if(prior)return prior;return tx.book.create({data:{id:duplicateId,userId:owner,title:(b.title+" (copy)").slice(0,255),theme:b.theme,puzzleCount:b.puzzleCount,status:"draft",targetAudience:b.targetAudience,difficultyLevel:b.difficultyLevel,generationSettings:json(mergeStudio(b.generationSettings,{createDigest:null,previousStatus:null,revision:0}))}});}
+  if(input.action==="duplicate"){const duplicateId="project-"+hash([owner,id,input.key??randomUUID()]).slice(0,48);const prior=await tx.book.findFirst({where:{id:duplicateId,userId:owner}});if(prior)return prior;const copy=await tx.book.create({data:{id:duplicateId,userId:owner,title:(b.title+" (copy)").slice(0,255),theme:b.theme,puzzleCount:b.puzzleCount,status:"draft",targetAudience:b.targetAudience,difficultyLevel:b.difficultyLevel,generationSettings:json(mergeStudio(b.generationSettings,{createDigest:null,previousStatus:null,revision:0}))}});
+   const source=await tx.bookPuzzle.findMany({where:{bookId:id},include:{puzzle:true,puzzleVersion:true,solution:true},orderBy:{position:"asc"}});
+   if(source.some(p=>p.puzzleId!==p.puzzleVersion.puzzleId||!p.solution||p.solution.isValid===false||validateWordSearch(p.puzzleVersion.data,p.solution.data).length))throw new ProjectConflict("Repair invalid solutions before duplicating");
+   if(new Set(source.map(p=>JSON.stringify((p.puzzleVersion.data as {grid?:unknown}).grid))).size!==source.length)throw new ProjectConflict("Repair duplicate puzzles before duplicating");
+   const rows=source.map((p,i)=>({p,position:i,puzzleId:randomUUID(),versionId:randomUUID(),linkId:randomUUID(),data:json({...p.puzzleVersion.data as object,_studioAnswer:p.solution!.data})}));
+   for(let i=0;i<rows.length;i+=25){
+    const batch=rows.slice(i,i+25);
+    await tx.puzzle.createMany({data:batch.map(({p,puzzleId,data})=>({id:puzzleId,type:p.puzzle.type,data,difficulty:p.puzzle.difficulty,difficultyScore:p.puzzle.difficultyScore,difficultyLabel:p.puzzle.difficultyLabel,validationStatus:p.puzzle.validationStatus,qualityMetrics:p.puzzle.qualityMetrics===null?Prisma.JsonNull:json(p.puzzle.qualityMetrics),fingerprint:p.puzzle.fingerprint,qualityScore:p.puzzle.qualityScore}))});
+    await tx.puzzleVersion.createMany({data:batch.map(({puzzleId,versionId,data})=>({id:versionId,puzzleId,versionNumber:1,data,isActive:true}))});
+    await tx.bookPuzzle.createMany({data:batch.map(({puzzleId,versionId,linkId,position})=>({id:linkId,bookId:copy.id,puzzleId,puzzleVersionId:versionId,position,displayNumber:position+1}))});
+    await tx.solution.createMany({data:batch.map(({p,linkId})=>({bookPuzzleId:linkId,data:json(p.solution!.data),isValid:true,validatedAt:p.solution!.validatedAt}))});
+   }
+   return copy;
+  }
   if(!editableStatus(b.status))throw new ProjectConflict("Project is read-only");
   return tx.book.update({where:{id},data:{title:input.title??b.title,generationSettings:json(mergeStudio(b.generationSettings,input.layout?{layout:input.layout}:{}))}});
  });

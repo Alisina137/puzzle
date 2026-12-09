@@ -9,7 +9,7 @@ const json=(v:unknown)=>v as Prisma.InputJsonValue;
 const gridKey=(v:unknown)=>JSON.stringify((v as {grid?:unknown})?.grid);
 function answerFor(value:unknown){
  const d=value as {grid:string[][];placedWords:Parameters<typeof SolutionGenerator.generateSolution>[1]};
- try{const answer=SolutionGenerator.generateSolution(d.grid,d.placedWords);const safe={grid:answer.grid,words:answer.words};return validateWordSearch(value,safe).length?null:safe;}catch{return null;}
+ try{const snapshot=(value as {_studioAnswer?:unknown})._studioAnswer;if(snapshot)return validateWordSearch(value,snapshot).length?null:snapshot;const answer=SolutionGenerator.generateSolution(d.grid,d.placedWords);const safe={grid:answer.grid,words:answer.words};return validateWordSearch(value,safe).length?null:safe;}catch{return null;}
 }
 async function versionsFor(tx:Prisma.TransactionClient,bookId:string,linkId:string){
  const link=await tx.bookPuzzle.findFirst({where:{id:linkId,bookId},include:{puzzleVersion:true}});

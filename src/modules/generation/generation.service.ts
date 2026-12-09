@@ -59,7 +59,7 @@ type Candidate=NonNullable<ReturnType<typeof createCandidate>>;
 async function persistCandidate(tx:Prisma.TransactionClient,candidate:Candidate,active:boolean){
  const data=candidate.data as unknown as Prisma.InputJsonValue;
   const puzzle=await tx.puzzle.create({data:{type:"wordsearch",data,difficulty:candidate.difficultyScore.label.toLowerCase(),difficultyScore:candidate.difficultyScore.score,difficultyLabel:candidate.difficultyScore.label,qualityMetrics:candidate.difficultyScore.breakdown,qualityScore:candidate.qualityScore,fingerprint:candidate.fingerprint,validationStatus:"valid"}});
-  const version=await tx.puzzleVersion.create({data:{puzzleId:puzzle.id,versionNumber:1,data,isActive:active}});
+  const version=await tx.puzzleVersion.create({data:{puzzleId:puzzle.id,versionNumber:1,data:{...candidate.data,_studioAnswer:candidate.answer} as unknown as Prisma.InputJsonValue,isActive:active}});
  return {puzzle,version};
 }
 
