@@ -53,7 +53,7 @@ export function compose(book:SourceBook,input:LayoutPlan,font=fontBytes()):Docum
  if(layout.answers==="back"||layout.answers==="separate")for(let i=0;i<book.slots.length;i+=layout.density)renderGroup(layout.answers==="back"?result.pages:result.answerPages,book.slots.slice(i,i+layout.density),true);
  if(layout.purpose==="print"){const n=result.pages.length;if(n<24||n>300)errors.push("Print v1 supports 24–300 interior pages.");const inside=n<=150?27:36;if(layout.margin+layout.gutter<inside||layout.margin<18)errors.push("Print margins too small for page count.");}
  }catch(e){errors.push(e instanceof Error?e.message:"Layout failure");}
- doc.end();doc.resume();return result;
+ doc.resume();doc.end();return result;
 }
 export async function renderPlan(plan:DocumentPlan,answerFile=false,font=fontBytes()):Promise<Buffer>{
  if(plan.errors.length)throw Error("Preflight has blockers");
