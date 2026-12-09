@@ -41,7 +41,7 @@ try{
   await until(async()=>{const title=await page.getByLabel("Project title").inputValue();return title.includes("Sudoku")}, "Sudoku wizard title not restored");
   await page.getByRole("button",{name:"Continue",exact:true}).click();
   assert.equal(await page.getByLabel("Puzzle engine").inputValue(),"sudoku");
-  assert.equal(await page.getByLabel("Difficulty").inputValue(),difficulty);
+  assert.equal(await page.getByLabel("Sudoku difficulty").inputValue(),difficulty);
   assert.equal(await page.getByLabel("Grid size").inputValue(),String(size));
   await page.screenshot({path:path.join(shots,"p08-sudoku-"+size+"-wizard.png"),fullPage:true});
   const baseSeed=61203+size,engine={type:"sudoku",settings,seed:baseSeed},input={title:"Verified Sudoku "+size+"x"+size,theme:"animals",targetAudience:"Adults",difficultyLevel:difficulty,puzzleCount:3,productType:"book",layout:{pageSize:"A4",solutionPlacement:"back"},engine};
