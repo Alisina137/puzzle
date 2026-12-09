@@ -42,10 +42,11 @@ function canPlace(grid:(string|null)[][],word:string,r:number,c:number,dir:"acro
 }
 function signature(grid:(string|null)[][]){return grid.map(r=>r.map(c=>c??"#").join("")).join("/");}
 export function validateCrossword(data:CrosswordPayload,answer:CrosswordAnswer):string[]{
- if(data?.engine!=="crossword"||data.version!==1||!Number.isInteger(data.seed)||!crosswordSettingsSchema.safeParse(data.settings).success)return ["Invalid crossword contract"];
+ if(data?.engine!=="crossword"||data.version!==1||(!Number.isInteger(data.seed)||data.seed< -2147483648||data.seed>2147483647)||!crosswordSettingsSchema.safeParse(data.settings).success)return ["Invalid crossword contract"];
  const s=data.settings,errors:string[]=[];
  if(!Array.isArray(data.grid)||data.grid.length!==s.size||data.grid.some(row=>!Array.isArray(row)||row.length!==s.size||row.some(c=>c!==null&&(typeof c!=="string"||!/^[A-Z]$/.test(c)))))return ["Invalid crossword grid"];
  if(!Array.isArray(data.entries)||data.entries.length!==s.count||!Array.isArray(answer?.words)||answer.words.length!==s.count||JSON.stringify(answer.grid)!==JSON.stringify(data.grid))return ["Incorrect crossword answer or entry count"];
+ if(data.entries.some(e=>!e||typeof e!=="object"||!Number.isInteger(e.row)||!Number.isInteger(e.col)||typeof e.word!=="string"||typeof e.direction!=="string")||answer.words.some(e=>!e||typeof e!=="object"))return ["Malformed crossword entry or answer"];
  const rebuilt=Array.from({length:s.size},()=>Array<string|null>(s.size).fill(null));
  const numbers=new Set<string>(),tokens=new Set<string>();
  const starts=new Map<string,number>();let nextNumber=1;
