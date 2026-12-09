@@ -1,0 +1,11 @@
+import {z} from "zod";
+export const sizes={A4:[595.28,841.89],Letter:[612,792],"6x9":[432,648],"7x10":[504,720],"8x10":[576,720],"8.5x11":[612,792]} as const;
+export const planSchema=z.object({version:z.literal(1),size:z.enum(["A4","Letter","6x9","7x10","8x10","8.5x11"]),purpose:z.enum(["digital","print"]),density:z.union([z.literal(1),z.literal(2),z.literal(4)]),margin:z.number().min(18).max(144),gutter:z.number().min(0).max(72),body:z.number().min(10).max(18),titleSize:z.number().min(16).max(32),cellText:z.number().min(10).max(18),line:z.number().min(.5).max(2),answers:z.enum(["back","after","separate","none"]),front:z.boolean(),numbering:z.boolean(),largePrint:z.boolean(),author:z.string().max(100),instructions:z.string().max(2000)}).strict().superRefine((p,c)=>{if(p.largePrint&&(p.body<16||p.cellText<16))c.addIssue({code:"custom",message:"Large print requires 16pt text",path:["body"]});if(p.answers==="after"&&p.density!==1)c.addIssue({code:"custom",message:"After each puzzle requires one puzzle per page",path:["density"]});});
+export type LayoutPlan=z.infer<typeof planSchema>;
+export const classic:LayoutPlan={version:1,size:"A4",purpose:"digital",density:1,margin:36,gutter:0,body:12,titleSize:20,cellText:12,line:.75,answers:"back",front:true,numbering:true,largePrint:false,author:"",instructions:""};
+export const presets={classic,compact:{...classic,density:2,body:10,cellText:10},large:{...classic,body:16,cellText:16,largePrint:true}} satisfies Record<string,LayoutPlan>;
+export type Box={x:number;y:number;w:number;h:number};
+export type RenderBlock={number:number;label:string;grid:string[][];words:string[];paths:{word:string;startRow:number;startCol:number;endRow:number;endCol:number}[];box:Box;gridX:number;gridY:number;cell:number;lines:string[];answer:boolean;versionId:string};
+export type Page={kind:"title"|"puzzles"|"answers";number:number;blocks:RenderBlock[];lines?:{text:string;size:number;y:number}[];marginLeft:number};
+export type DocumentPlan={width:number;height:number;layout:LayoutPlan;title:string;revision:string;pages:Page[];answerPages:Page[];errors:string[];warnings:string[];fontHash:string;profileVersion:1};
+export const templateSchema=z.object({name:z.string().trim().min(1).max(100),description:z.string().max(500),layout:planSchema}).strict();
