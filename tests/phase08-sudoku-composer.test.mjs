@@ -22,5 +22,5 @@ test("tampered solution, duplicate grids, missing rights and unfit density block
  const wrong=structuredClone(original);wrong.slots[0].answer.grid[0][0]=99;assert.ok(compose(wrong,classic).errors.some(e=>e.includes("invalid")));
  const dup=structuredClone(original);dup.slots[1].data=structuredClone(dup.slots[0].data);assert.ok(compose(dup,classic).errors.some(e=>e.includes("duplicate")));
  assert.ok(compose({...original,rights:false},classic).errors.some(e=>e.includes("rights")));
- const tight=compose(book(9,4),{...classic,density:4,cellText:16,largePrint:true,body:16});assert.ok(tight.errors.length>0);
+ const tight=compose(book(9,4),{...classic,size:"6x9",density:4,cellText:16,largePrint:true,body:16});assert.ok(tight.errors.length>0);
 });
