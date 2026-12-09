@@ -1,42 +1,47 @@
-'use client';
-
-import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { useAuth } from '@/hooks/useAuth';
-
-export default function SettingsPage() {
-  const { user } = useAuth();
-
-  return (
-    <DashboardLayout>
-      <div className="max-w-3xl mx-auto">
-        <h1 className="text-2xl font-bold text-gray-800 mb-6">Settings</h1>
-        
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-6">
-          <div>
-            <h2 className="text-lg font-semibold text-gray-800 mb-4">Profile</h2>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Name
-                </label>
-                <p className="text-gray-900">{user?.name || 'Not set'}</p>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Email
-                </label>
-                <p className="text-gray-900">{user?.email}</p>
-              </div>
-            </div>
-          </div>
-          
-          <div className="pt-4 border-t border-gray-200">
-            <p className="text-sm text-gray-500">
-              Account settings and preferences will be available here.
-            </p>
-          </div>
-        </div>
-      </div>
-    </DashboardLayout>
-  );
+"use client";
+import {useEffect,useState} from "react";
+import {useSession,signOut} from "next-auth/react";
+import {DashboardLayout} from "@/components/layout/DashboardLayout";
+import {defaultPreferences,loadPreferences,savePreferences,type StudioPreferences} from "@/lib/studio-preferences";
+import Link from "next/link";
+import {UserRound,SlidersHorizontal,Activity,RefreshCw} from "lucide-react";
+const tabs=[{id:"profile",label:"Profile",icon:UserRound},{id:"preferences",label:"Preferences",icon:SlidersHorizontal},{id:"system",label:"System status",icon:Activity}] as const;
+type Tab=typeof tabs[number]["id"];
+type Status={database:string;queue:string;worker:string;storage:string;lastHeartbeat:string|null;version:string;environment:string;checkedAt:string};
+const options={
+ audience:[["","Select when creating"],["Children","Children"],["Teenagers","Teenagers"],["Adults","Adults"],["Seniors","Seniors"],["PuzzleEnthusiasts","Puzzle enthusiasts"]],
+ pageSize:[["A4","A4"],["Letter","US Letter"]],
+ units:[["in","Inches"],["mm","Millimetres"]],
+ zoom:[["fit","Fit to workspace"],["100%","100%"],["125%","125%"]],
+ density:[["comfortable","Comfortable"],["compact","Compact"]],
+ solutionPlacement:[["back","End of book"],["after","After each puzzle"]]
+} as const;
+function initialTab():Tab{if(typeof window==="undefined")return "profile";const t=new URLSearchParams(window.location.search).get("tab");return tabs.some(x=>x.id===t)?t as Tab:"profile";}
+function Profile({email,initialName,refresh}:{email:string;initialName:string;refresh:()=>Promise<unknown>}){
+ const [name,setName]=useState(initialName),[saved,setSaved]=useState(initialName),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ useEffect(()=>{setName(initialName);setSaved(initialName)},[initialName]);
+ async function submit(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");setNotice("");
+ try{const res=await fetch("/api/profile",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({name})});if(!res.ok)throw new Error();const p=await res.json();setName(p.name||"");setSaved(p.name||"");setNotice("Profile saved.");await refresh().catch(()=>null);}catch{setError("Unable to save profile. Retry.");}finally{setBusy(false);}}
+ return <section className="studio-panel space-y-5"><h2 className="text-lg font-semibold">Your profile</h2><form onSubmit={submit} className="space-y-4"><label className="block text-sm font-medium">Name <span className="font-normal text-slate-500">(optional)</span><input className="studio-field mt-1" value={name} maxLength={100} onChange={e=>{setName(e.target.value);setNotice("")}} disabled={busy} autoComplete="name"/></label><label className="block text-sm font-medium">Email<input className="studio-field mt-1 bg-slate-50" value={email} readOnly aria-readonly="true"/></label><p className="text-sm text-slate-600">Email and password changes are not supported in this local workspace.</p>{error&&<p role="alert" className="text-sm text-red-700">{error}</p>}{notice&&<p role="status" className="text-sm text-green-700">{notice}</p>}<button className="studio-primary" disabled={busy||name.trim()===saved}> {busy?"Saving…":"Save profile"}</button></form><div className="border-t border-slate-200 pt-4"><button type="button" className="studio-secondary" disabled={busy} onClick={async()=>{setBusy(true);try{await signOut({callbackUrl:"/login"});}catch{setError("Sign out failed. Retry.");setBusy(false);}}}>Sign out</button></div></section>;
+}
+function Preferences({id}:{id:string}){
+ const [value,setValue]=useState<StudioPreferences>({...defaultPreferences}),[saved,setSaved]=useState<StudioPreferences>({...defaultPreferences}),[notice,setNotice]=useState(""),[error,setError]=useState(false),[confirm,setConfirm]=useState(false);
+ useEffect(()=>{const p=loadPreferences(id);setValue(p);setSaved(p);},[id]);
+ function persist(p:StudioPreferences){setError(false);if(savePreferences(id,p)){setSaved(p);setValue(p);setNotice("Preferences saved on this device.");}else{setError(true);setNotice("Could not save preferences on this device.");}}
+ function field<K extends keyof typeof options>(key:K,label:string){return <label key={key} className="block text-sm font-medium">{label}<select className="studio-field mt-1" value={value[key]} onChange={e=>{setValue(v=>({...v,[key]:e.target.value}));setNotice("")}}>{options[key].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>;}
+ return <section className="studio-panel space-y-5"><h2 className="text-lg font-semibold">Workspace defaults</h2><p className="text-sm text-slate-600">Saved per account on this browser. Defaults never rewrite saved books. Audience and PDF preferences apply to new actions; units, zoom and density are reserved defaults for the upcoming editor and layout workspace.</p><form onSubmit={e=>{e.preventDefault();persist(value)}} className="space-y-4"><div className="grid gap-4 sm:grid-cols-2">{field("audience","Default audience")}{field("pageSize","Default page size")}{field("units","Measurement unit")}{field("zoom","Editor zoom")}{field("density","Page density")}{field("solutionPlacement","Default solution placement")}<label className="block text-sm font-medium">Language<input className="studio-field mt-1" value="English" readOnly/></label><label className="block text-sm font-medium">Appearance<input className="studio-field mt-1" value="Light" readOnly/></label></div><label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={value.rememberListView} onChange={e=>setValue(v=>({...v,rememberListView:e.target.checked}))}/> Remember last project view</label>{notice&&<p role={error?"alert":"status"} className={error?"text-red-700 text-sm":"text-green-700 text-sm"}>{notice}</p>}<div className="flex flex-wrap gap-2"><button className="studio-primary" disabled={JSON.stringify(value)===JSON.stringify(saved)}>Save preferences</button><button type="button" className="studio-secondary" onClick={()=>setConfirm(true)}>Reset defaults</button></div>{confirm&&<div role="group" aria-label="Confirm reset" className="rounded-lg border border-slate-200 p-4 text-sm"><p>Reset preferences on this browser? Existing books will not change.</p><div className="mt-3 flex gap-2"><button type="button" className="studio-primary" onClick={()=>{persist({...defaultPreferences});setConfirm(false)}}>Confirm reset</button><button type="button" className="studio-secondary" onClick={()=>setConfirm(false)}>Cancel</button></div></div>}</form></section>;
+}
+function SystemStatus(){
+ const [data,setData]=useState<Status|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState(false),[revision,setRevision]=useState(0);
+ useEffect(()=>{const c=new AbortController();setBusy(true);setError(false);const timer=setTimeout(()=>c.abort(),12000);fetch("/api/system/status",{cache:"no-store",signal:c.signal}).then(async r=>{if(!r.ok)throw new Error();const s=await r.json();if(!c.signal.aborted)setData(s);}).catch(()=>setError(true)).finally(()=>{clearTimeout(timer);setBusy(false)});return ()=>{clearTimeout(timer);c.abort()};},[revision]);
+ const checks=data?[["Database",data.database],["Generation queue",data.queue],["Worker",data.worker],["Export storage",data.storage]]:[];
+ return <section className="studio-panel space-y-4" aria-busy={busy}><div className="flex items-center justify-between gap-3"><h2 className="text-lg font-semibold">System status</h2><button className="studio-secondary gap-2" onClick={()=>setRevision(n=>n+1)} disabled={busy}><RefreshCw size={16}/> {busy?"Checking…":"Refresh status"}</button></div>{error&&<p role="alert" className="text-sm text-red-700">{data?"Refresh failed; showing the previous check.":"Could not check services. Retry."}</p>}{busy&&!data&&<p role="status" className="text-sm text-slate-600">Checking configured services…</p>}{data&&<><dl className="divide-y divide-slate-200">{checks.map(([label,state])=><div key={label} className="flex min-h-12 flex-wrap items-center justify-between gap-2 py-3"><dt className="text-sm font-medium">{label}</dt><dd className={"text-sm font-medium capitalize "+(["available","online"].includes(state)?"text-green-700":"text-amber-800")}>{state}</dd></div>)}</dl><dl className="grid gap-3 text-sm sm:grid-cols-2">{[["Last worker heartbeat",data.lastHeartbeat?new Date(data.lastHeartbeat).toLocaleString():"Not detected"],["Checked at",new Date(data.checkedAt).toLocaleString()],["Version",data.version],["Environment",data.environment]].map(([k,v])=><div key={k}><dt className="text-slate-600">{k}</dt><dd className="font-medium">{v}</dd></div>)}</dl></>}<p className="text-sm text-slate-600">An unavailable service does not mean your data was deleted. Start both web and worker for generation. Storage status checks folder permissions, not every historical export file.</p><Link className="text-sm font-semibold text-indigo-700" href="/help?tab=troubleshooting">Troubleshooting guide</Link></section>;
+}
+export default function SettingsPage(){
+ const {data,update}=useSession();
+ const [tab,setTab]=useState<Tab>("profile");
+ useEffect(()=>setTab(initialTab()),[]);
+ useEffect(()=>{const onPop=()=>setTab(initialTab());window.addEventListener("popstate",onPop);return()=>window.removeEventListener("popstate",onPop);},[]);
+ function choose(t:Tab){setTab(t);window.history.pushState(null,"","/settings?tab="+t);}
+ return <DashboardLayout><div className="mx-auto max-w-4xl space-y-5"><header><h1 className="text-[28px] font-semibold">Settings</h1><p className="text-sm text-slate-600">Manage your profile and local workspace.</p></header><nav aria-label="Settings sections" className="flex flex-wrap gap-1 border-b border-slate-200">{tabs.map(({id,label,icon:Icon})=><button key={id} aria-current={tab===id?"page":undefined} className={"flex min-h-11 items-center gap-2 px-3 py-2 text-sm font-medium border-b-2 "+(tab===id?"border-indigo-700 text-indigo-700":"border-transparent text-slate-600")} onClick={()=>choose(id)}><Icon size={17}/>{label}</button>)}</nav>{data?.user?.id&&(tab==="profile"?<Profile key={data.user.id} email={data.user.email||""} initialName={data.user.name||""} refresh={()=>update()}/>:tab==="preferences"?<Preferences key={data.user.id} id={data.user.id}/>:<SystemStatus/>)}</div></DashboardLayout>;
 }

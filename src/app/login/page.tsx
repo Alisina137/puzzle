@@ -21,7 +21,7 @@ type LoginFormData = z.infer<typeof loginSchema>;
 export default function LoginPage() {
   const router = useRouter();
   const {status}=useSession();
-  const returnPath=()=>safeReturnPath(new URLSearchParams(window.location.search).get("callbackUrl"));
+  const returnPath=()=>safeReturnPath(new URLSearchParams(window.location.search).get("callbackUrl"),window.location.origin);
   useEffect(()=>{if(status==="authenticated")router.replace(returnPath());},[status,router]);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);

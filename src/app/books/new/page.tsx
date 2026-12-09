@@ -1,6 +1,7 @@
 ﻿'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import {loadPreferences} from '@/lib/studio-preferences';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -68,6 +69,7 @@ export default function CreateBookPage() {
     },
   });
 
+  useEffect(()=>{if(user?.id&&!watch('targetAudience'))setValue('targetAudience',loadPreferences(user.id).audience);},[user?.id,setValue,watch]);
   const puzzleCount = watch('puzzleCount');
 
   const onSubmit = async (data: CreateBookFormData) => {
@@ -292,7 +294,7 @@ export default function CreateBookPage() {
           <ul className="text-sm text-blue-700 space-y-1">
             <li>📚 Your book will be created and queued for generation</li>
             <li>🧩 Puzzles will be generated in the background</li>
-            <li>📊 You will be redirected to the dashboard where you can track progress</li>
+            <li>📊 You will be redirected to your book where you can track progress</li>
             <li>✅ Once complete, you can review, regenerate, and reorder puzzles</li>
           </ul>
         </div>

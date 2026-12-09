@@ -1,8 +1,9 @@
 import "dotenv/config";
 import { Worker, Job } from "bullmq";
-import { redisConnection } from "@/lib/redis.js";
+import { redisConnection, producerConnection } from "@/lib/redis.js";
 import { QUEUE_NAMES } from "@/lib/queue-names.js";
 import { GenerationService } from "@/modules/generation/generation.service.js";
+import { workerHeartbeatKey } from "@/lib/studio-status";
 import { prisma } from "@/lib/prisma.js";
 
 interface GenerationJobData { bookId:string;userId:string }
@@ -22,11 +23,18 @@ export const generationWorker=new Worker<GenerationJobData>(QUEUE_NAMES.GENERATI
   }
 },{connection:redisConnection,concurrency:1});
 
-generationWorker.on("ready",()=>console.log("[Worker] Redis connected; ready for jobs"));
+let heartbeat:ReturnType<typeof setInterval>|undefined;
+let heartbeatBusy=false;
+async function beat(){
+ if(closing||heartbeatBusy||!generationWorker.isRunning()||redisConnection.status!=="ready")return;
+ heartbeatBusy=true;
+ try{await producerConnection.set(workerHeartbeatKey(),String(Date.now()),"EX",120);}catch{}finally{heartbeatBusy=false;}
+}
+generationWorker.on("ready",()=>{console.log("[Worker] Redis connected; ready for jobs");void beat();if(!heartbeat){heartbeat=setInterval(()=>void beat(),10000);heartbeat.unref();}});
 generationWorker.on("error",error=>console.error("[Worker] Connection/worker error:",error.name));
 generationWorker.on("failed",(job,error)=>console.error("[Worker] Job failed:",job?.id,error.name));
 generationWorker.on("completed",job=>console.log("[Worker] Job completed:",job.id));
 let closing=false;
-async function stop(){if(closing)return;closing=true;try{await generationWorker.close();}finally{redisConnection.disconnect();await prisma.$disconnect();}}
+async function stop(){if(closing)return;closing=true;if(heartbeat)clearInterval(heartbeat);try{await generationWorker.close();}finally{producerConnection.disconnect();redisConnection.disconnect();await prisma.$disconnect();}}
 process.on("SIGINT",()=>void stop());
 process.on("SIGTERM",()=>void stop());

@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import {loadPreferences} from "@/lib/studio-preferences";
+import {useSession} from "next-auth/react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { BookPreview } from "@/components/book";
 import { Loader2, ArrowLeft } from "lucide-react";
@@ -29,6 +31,7 @@ interface BookPreviewData {
 }
 
 export default function BookPreviewPage() {
+  const {data:studioSession}=useSession();
   const params = useParams();
   const router = useRouter();
   const bookId = params.bookId as string;
@@ -70,7 +73,7 @@ export default function BookPreviewPage() {
       const response = await fetch("/api/books/" + encodeURIComponent(bookId) + "/export", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pageSize: "A4", includeSolutions: true, solutionPlacement: "back" }),
+        body: JSON.stringify({ pageSize: loadPreferences(studioSession?.user?.id||"").pageSize, includeSolutions: true, solutionPlacement: loadPreferences(studioSession?.user?.id||"").solutionPlacement }),
       });
       if (!response.ok) {
         const problem = await response.json().catch(() => null);

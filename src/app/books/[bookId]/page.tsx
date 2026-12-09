@@ -1,6 +1,8 @@
 ﻿"use client";
 
 import { useParams, useRouter } from "next/navigation";
+import {loadPreferences} from "@/lib/studio-preferences";
+import {useSession} from "next-auth/react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { useEffect, useState } from "react";
 import {
@@ -66,6 +68,7 @@ interface Book {
 }
 
 export default function BookPage() {
+  const {data:studioSession}=useSession();
   const params = useParams<{ bookId: string }>();
   const router = useRouter();
 
@@ -160,9 +163,9 @@ export default function BookPage() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          pageSize: "A4",
+          pageSize: loadPreferences(studioSession?.user?.id||"").pageSize,
           includeSolutions: true,
-          solutionPlacement: "back",
+          solutionPlacement: loadPreferences(studioSession?.user?.id||"").solutionPlacement,
         }),
       });
 
