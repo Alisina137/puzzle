@@ -28,7 +28,7 @@ try{
  await page.getByRole("button",{name:"Sign In",exact:true}).click();
  await page.waitForURL(u=>u.pathname==="/dashboard");
  await page.goto(origin+"/generators");
- await page.getByRole("link",{name:"Create puzzle",exact:true}).last().click();
+ await page.locator('a[href="/generators/maze"]').click();
  await page.waitForURL(u=>u.pathname==="/generators/maze");
  await page.getByLabel("Difficulty preset").selectOption("Hard");
  await page.getByRole("button",{name:"Show answer",exact:true}).click();
