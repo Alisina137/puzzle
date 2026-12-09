@@ -32,7 +32,7 @@ try{
  await page.getByRole("main").getByRole("link",{name:"New book",exact:true}).first().click();await page.getByRole("heading",{name:"Create book",exact:true}).waitFor();
  await page.getByRole("button",{name:"Continue",exact:true}).click();await page.getByRole("alert").filter({hasText:"Enter a title"}).waitFor();
  await page.getByLabel("Project title").fill("Phase 02 acceptance");
- await page.getByRole("button",{name:"Continue",exact:true}).click();await page.getByLabel("Puzzle count").fill("10");await page.getByLabel("Theme",exact:true).selectOption("animals");await page.getByLabel("Difficulty",exact:true).selectOption("Medium");
+ await page.getByRole("button",{name:"Continue",exact:true}).click();await page.getByLabel("Puzzle count").fill("10");await page.getByLabel("Theme",{exact:true}).selectOption("animals");await page.getByLabel("Difficulty",{exact:true}).selectOption("Medium");
  await page.reload();await page.getByLabel("Puzzle count").waitFor();assert.equal(await page.getByLabel("Puzzle count").inputValue(),"10");
  await page.getByRole("button",{name:"Continue",exact:true}).click();await page.getByLabel("Paper size").selectOption("Letter");await page.getByRole("button",{name:"Continue",exact:true}).click();await shot("01-wizard-review");
  await page.getByRole("button",{name:"Save draft",exact:true}).click();await page.waitForURL(url=>/^\/projects\/project-/.test(url.pathname));
