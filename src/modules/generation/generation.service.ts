@@ -1,3 +1,4 @@
+import {generateOdd,type OddSettings} from "@/lib/engines/odd-one-out";
 import {generateMirror,type MirrorSettings,type MirrorGeometry} from "@/lib/engines/mirror-drawing";
 import {studioMetadata} from "@/lib/project-contract";
 import {engineFor} from "@/lib/engines/registry";
@@ -47,9 +48,10 @@ function hashGrid(data: unknown): string {
 }
 
 function createCandidate(book: Book, seen: Set<string>,slot=0,attempt=0) {
- const engine=studioMetadata(book.generationSettings).engine as {type?:"word-search"|"maze"|"word-scramble"|"crossword"|"secret-code"|"sudoku"|"kakuro"|"nonogram"|"mirror-drawing";version:number;seed:number;settings:WordSearchSettings|MazeSettings|ScrambleSettings|CrosswordSettings|SecretCodeSettings|SudokuSettings|KakuroSettings|NonogramSettings|MirrorSettings;visual?:{geometry:MirrorGeometry};snapshot?:{entries:Entry[]}}|undefined;
+ const engine=studioMetadata(book.generationSettings).engine as {type?:"word-search"|"maze"|"word-scramble"|"crossword"|"secret-code"|"sudoku"|"kakuro"|"nonogram"|"mirror-drawing"|"odd-one-out";version:number;seed:number;settings:WordSearchSettings|MazeSettings|ScrambleSettings|CrosswordSettings|SecretCodeSettings|SudokuSettings|KakuroSettings|NonogramSettings|MirrorSettings|OddSettings;visual?:{geometry:MirrorGeometry};snapshot?:{entries:Entry[]}}|undefined;
  if(engine?.version===1&&engine.type==="crossword"){try{const candidate=generateCrossword(engine.settings as CrosswordSettings,engine.snapshot!.entries,subSeed(engine.seed,slot,attempt));const fingerprint=hashGrid(candidate.data);return seen.has(fingerprint)?null:{...candidate,fingerprint};}catch{return null;}}
  if(engine?.version===1&&engine.type==="secret-code"){try{const candidate=generateSecretCode(engine.settings as SecretCodeSettings,engine.snapshot!.entries,subSeed(engine.seed,slot,attempt));const fingerprint=hashGrid(candidate.data);return seen.has(fingerprint)?null:{...candidate,fingerprint};}catch{return null;}}
+ if(engine?.version===1&&engine.type==="odd-one-out"){try{const candidate=generateOdd(engine.settings as OddSettings,null,subSeed(engine.seed,slot,attempt));const fingerprint=hashGrid(candidate.data);return seen.has(fingerprint)?null:{...candidate,fingerprint};}catch{return null;}}
  if(engine?.version===1&&engine.type==="mirror-drawing"){try{const candidate=generateMirror(engine.settings as MirrorSettings,engine.visual?.geometry??null,subSeed(engine.seed,slot,attempt));const fingerprint=hashGrid(candidate.data);return seen.has(fingerprint)?null:{...candidate,fingerprint};}catch{return null;}}
  if(engine?.version===1&&engine.type==="nonogram"){try{const candidate=generateNonogram(engine.settings as NonogramSettings,null,subSeed(engine.seed,slot,attempt));const fingerprint=hashGrid(candidate.data);return seen.has(fingerprint)?null:{...candidate,fingerprint};}catch{return null;}}
  if(engine?.version===1&&engine.type==="kakuro"){try{const candidate=generateKakuro(engine.settings as KakuroSettings,null,subSeed(engine.seed,slot,attempt));const fingerprint=hashGrid(candidate.data);return seen.has(fingerprint)?null:{...candidate,fingerprint};}catch{return null;}}
@@ -79,7 +81,7 @@ type Candidate=NonNullable<ReturnType<typeof createCandidate>>;
 
 async function persistCandidate(tx:Prisma.TransactionClient,candidate:Candidate,active:boolean){
  const data=candidate.data as unknown as Prisma.InputJsonValue;
-  const puzzle=await tx.puzzle.create({data:{type:(candidate.data as {engine?:string}).engine==="mirror-drawing"?"mirrordrawing":(candidate.data as {engine?:string}).engine==="nonogram"?"nonogram":(candidate.data as {engine?:string}).engine==="kakuro"?"kakuro":(candidate.data as {engine?:string}).engine==="sudoku"?"sudoku":(candidate.data as {engine?:string}).engine==="maze"?"maze":(candidate.data as {engine?:string}).engine==="word-scramble"?"wordscramble":(candidate.data as {engine?:string}).engine==="crossword"?"crossword":(candidate.data as {engine?:string}).engine==="secret-code"?"secretcode":"wordsearch",data,difficulty:candidate.difficultyScore.label.toLowerCase(),difficultyScore:candidate.difficultyScore.score,difficultyLabel:candidate.difficultyScore.label,qualityMetrics:candidate.difficultyScore.breakdown,qualityScore:candidate.qualityScore,fingerprint:candidate.fingerprint,validationStatus:"valid"}});
+  const puzzle=await tx.puzzle.create({data:{type:(candidate.data as {engine?:string}).engine==="odd-one-out"?"oddoneout":(candidate.data as {engine?:string}).engine==="mirror-drawing"?"mirrordrawing":(candidate.data as {engine?:string}).engine==="nonogram"?"nonogram":(candidate.data as {engine?:string}).engine==="kakuro"?"kakuro":(candidate.data as {engine?:string}).engine==="sudoku"?"sudoku":(candidate.data as {engine?:string}).engine==="maze"?"maze":(candidate.data as {engine?:string}).engine==="word-scramble"?"wordscramble":(candidate.data as {engine?:string}).engine==="crossword"?"crossword":(candidate.data as {engine?:string}).engine==="secret-code"?"secretcode":"wordsearch",data,difficulty:candidate.difficultyScore.label.toLowerCase(),difficultyScore:candidate.difficultyScore.score,difficultyLabel:candidate.difficultyScore.label,qualityMetrics:candidate.difficultyScore.breakdown,qualityScore:candidate.qualityScore,fingerprint:candidate.fingerprint,validationStatus:"valid"}});
   const version=await tx.puzzleVersion.create({data:{puzzleId:puzzle.id,versionNumber:1,data:{...candidate.data,_studioAnswer:candidate.answer} as unknown as Prisma.InputJsonValue,isActive:active}});
  return {puzzle,version};
 }
@@ -96,7 +98,7 @@ async function saveCandidate(tx:Prisma.TransactionClient,bookId:string,candidate
 
 async function assess(tx:Prisma.TransactionClient,bookId:string){
   const links=await tx.bookPuzzle.findMany({where:{bookId},include:{puzzle:true,puzzleVersion:true,solution:true}});
-  const invalid=links.filter(link=>(link.puzzle.type!=="mirrordrawing"&&link.puzzle.type!=="nonogram"&&link.puzzle.type!=="kakuro"&&link.puzzle.type!=="sudoku"&&link.puzzle.type!=="wordsearch"&&link.puzzle.type!=="maze"&&link.puzzle.type!=="wordscramble"&&link.puzzle.type!=="crossword"&&link.puzzle.type!=="secretcode")||link.puzzleVersion.puzzleId!==link.puzzleId||link.solution?.isValid===false||validatePuzzleContent(link.puzzleVersion.data,link.solution?.data).length>0).length;
+  const invalid=links.filter(link=>(link.puzzle.type!=="oddoneout"&&link.puzzle.type!=="mirrordrawing"&&link.puzzle.type!=="nonogram"&&link.puzzle.type!=="kakuro"&&link.puzzle.type!=="sudoku"&&link.puzzle.type!=="wordsearch"&&link.puzzle.type!=="maze"&&link.puzzle.type!=="wordscramble"&&link.puzzle.type!=="crossword"&&link.puzzle.type!=="secretcode")||link.puzzleVersion.puzzleId!==link.puzzleId||link.solution?.isValid===false||validatePuzzleContent(link.puzzleVersion.data,link.solution?.data).length>0).length;
   const unique=new Set(links.map(link=>hashGrid(link.puzzleVersion.data))).size;
   const mean=links.length?links.reduce((sum,link)=>sum+Number(link.puzzle.qualityScore??0),0)/links.length:0;
   return {count:links.length,invalid:invalid+(links.length-unique),mean};
@@ -138,7 +140,7 @@ export class GenerationService {
         if(saved==="stopped"||saved==="full"){stopped=true;break;}
         if(saved==="duplicate"){seen.add(candidate.fingerprint);rejected++;continue;}
         seen.add(candidate.fingerprint);
-        if((candidate.data as {engine?:string}).engine!=="maze"&&!(["mirror-drawing","nonogram","kakuro","sudoku","word-scramble","crossword","secret-code"].includes((candidate.data as {engine?:string}).engine??""))&&!DifficultyScorer.meetsTarget(candidate.difficultyScore.score,book.difficultyLevel||"Medium"))result.warnings.push("Generated puzzle has a verified solution but differs from the requested difficulty score");
+        if((candidate.data as {engine?:string}).engine!=="maze"&&!(["odd-one-out","mirror-drawing","nonogram","kakuro","sudoku","word-scramble","crossword","secret-code"].includes((candidate.data as {engine?:string}).engine??""))&&!DifficultyScorer.meetsTarget(candidate.difficultyScore.score,book.difficultyLevel||"Medium"))result.warnings.push("Generated puzzle has a verified solution but differs from the requested difficulty score");
         added=true;break;
       }
       if(stopped)break;
