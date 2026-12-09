@@ -1,3 +1,5 @@
+import {studioMetadata} from "@/lib/project-contract";
+import {validateStandard,type WordSearchPayload,type WordSearchAnswer} from "@/lib/engines/word-search";
 import { validateWordSearch, isCompleteBook } from "@/lib/book-integrity";
 import { ExportIntegrityError } from "./export-options";
 import { retryDatabaseRead } from "@/lib/read-retry";
@@ -93,12 +95,14 @@ export class PDFGenerator {
     }));
 
     if (!book) throw new ExportIntegrityError("Book not found");
+    if(studioMetadata(book.generationSettings).rightsApproved===false)throw new ExportIntegrityError("Resource rights review required before export");
     if (book.status !== 'ready' && book.status !== 'exported') throw new ExportIntegrityError('Book is not ready for export');
     if (!isCompleteBook(book.puzzleCount,book.bookPuzzles.length,0)) throw new ExportIntegrityError('Puzzle count mismatch: expected '+book.puzzleCount+', found '+book.bookPuzzles.length+'. Review the book before exporting.');
     const grids=new Set<string>();
     for(const link of book.bookPuzzles){
       const content=link.puzzleVersion.data;
       const errors=validateWordSearch(content,link.solution?.data);
+      if((content as {engine?:string})?.engine==="word-search")errors.push(...validateStandard(content as unknown as WordSearchPayload,link.solution?.data as unknown as WordSearchAnswer));
       if(link.puzzleVersion.puzzleId!==link.puzzleId||link.puzzle.type!=='wordsearch'||link.solution?.isValid===false||errors.length)throw new ExportIntegrityError('Puzzle #'+link.displayNumber+' has invalid content or solution. Regenerate it before exporting.');
       const key=JSON.stringify((content as any)?.grid);
       if(grids.has(key))throw new ExportIntegrityError('Duplicate grid at puzzle #'+link.displayNumber+'. Regenerate it before exporting.');

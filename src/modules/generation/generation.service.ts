@@ -1,3 +1,5 @@
+import {studioMetadata} from "@/lib/project-contract";
+import {generateWordSearch,subSeed,type WordSearchSettings,type Entry} from "@/lib/engines/word-search";
 import { ownsGeneration } from "./job-lifecycle";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
@@ -35,7 +37,9 @@ function hashGrid(data: unknown): string {
   return createHash("sha256").update(JSON.stringify(p?.grid ?? null)).digest("hex");
 }
 
-function createCandidate(book: Book, seen: Set<string>) {
+function createCandidate(book: Book, seen: Set<string>,slot=0,attempt=0) {
+ const engine=studioMetadata(book.generationSettings).engine as {version:number;seed:number;settings:WordSearchSettings;snapshot:{entries:Entry[]}}|undefined;
+ if(engine?.version===1){const candidate=generateWordSearch(engine.settings,engine.snapshot.entries,subSeed(engine.seed,slot,attempt));const fingerprint=hashGrid(candidate.data);return seen.has(fingerprint)?null:{...candidate,fingerprint};}
   const config = settings(book);
   const words = [...new Set(WordSelectionService.selectWords({theme:book.theme,count:config.count,difficulty:config.level,minWordLength:config.min,maxWordLength:config.max}).words)]
     .filter(word=>/^[A-Z]{2,25}$/.test(word));
@@ -100,9 +104,9 @@ export class GenerationService {
       let rejected=0;
       for(let attempt=0;attempt<12;attempt++){
         result.totalAttempts++;
-        const candidate=createCandidate(book,seen);
+        const candidate=createCandidate(book,seen,i,attempt);
         if(!candidate){result.regeneratedPuzzles++;rejected++;continue;}
-        if(!DifficultyScorer.meetsTarget(candidate.difficultyScore.score,book.difficultyLevel||"Medium")&&attempt<11){result.regeneratedPuzzles++;rejected++;continue;}
+        if(!studioMetadata(book.generationSettings).engine&&!DifficultyScorer.meetsTarget(candidate.difficultyScore.score,book.difficultyLevel||"Medium")&&attempt<11){result.regeneratedPuzzles++;rejected++;continue;}
         const saved=await withOwnedBookLock(bookId,userId,async tx=>{
           const current=await tx.book.findUniqueOrThrow({where:{id:bookId}});
           if(current.status!=="generating"||!await ownsGeneration(tx,bookId,jobId))return "stopped";
@@ -146,7 +150,7 @@ export class GenerationService {
     if(!target)throw new Error("Puzzle unavailable");
     const seen=new Set(links.map(link=>hashGrid(link.puzzleVersion.data)));
     let candidate:Candidate|null=null;
-    for(let i=0;i<12&&!candidate;i++)candidate=createCandidate(book,seen);
+    for(let i=0;i<12&&!candidate;i++)candidate=createCandidate(book,seen,target.position,i+100);
     if(!candidate)throw new Error("No valid replacement found; original preserved");
     const replacement=candidate;
     return withOwnedBookLock(bookId,userId,async tx=>{
@@ -170,7 +174,7 @@ export class GenerationService {
     if(!target)throw new Error("Puzzle not found in this book");
     const seen=new Set(links.map(link=>hashGrid(link.puzzleVersion.data)));
     let candidate:Candidate|null=null;
-    for(let i=0;i<12&&!candidate;i++)candidate=createCandidate(book,seen);
+    for(let i=0;i<12&&!candidate;i++)candidate=createCandidate(book,seen,target.position,i+100);
     if(!candidate)throw new Error("Could not produce a unique valid replacement puzzle");
     const replacement=candidate;
     const updated=await withOwnedBookLock(bookId,userId,async tx=>{
