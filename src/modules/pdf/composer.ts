@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import {createHash} from "node:crypto";
 import {sizes,planSchema,type LayoutPlan,type DocumentPlan,type Page,type RenderBlock} from "@/lib/composer-contract";
-import {validateWordSearch} from "@/lib/book-integrity";
+import {mazeSegments,type MazePayload,type MazeAnswer} from "@/lib/engines/maze";
+import {validatePuzzle,puzzleIdentity} from "@/lib/book-integrity";
 export type SourceSlot={id:string;puzzleId:string;versionId:string;versionPuzzleId:string;number:number;data:unknown;answer:unknown;valid:boolean;type:string;qualityScore?:number};
 export type SourceBook={title:string;revision:string;count:number;status:string;rights:boolean;slots:SourceSlot[]};
 export const digest=(v:unknown)=>createHash("sha256").update(JSON.stringify(v)).digest("hex");
@@ -31,7 +32,7 @@ export function compose(book:SourceBook,input:LayoutPlan,font=fontBytes()):Docum
  if(layout.purpose==="print"&&(layout.size==="A4"||layout.size==="Letter"))warnings.push("Verify your publisher accepts this trim size.");
  const low=book.slots.filter(s=>s.qualityScore!==undefined&&s.qualityScore<50).map(s=>s.number);if(low.length)warnings.push("Review low quality scores for puzzles "+low.join(", ")+".");
  const seen=new Set<string>();
- for(let i=0;i<book.slots.length;i++){const s=book.slots[i];const k=JSON.stringify((s.data as Grid)?.grid);if(s.number!==i+1||s.puzzleId!==s.versionPuzzleId||s.type!=="wordsearch"||!s.valid||validateWordSearch(s.data,s.answer).length)errors.push("Puzzle "+(i+1)+": invalid content, numbering or answer.");if(seen.has(k))errors.push("Puzzle "+(i+1)+": duplicate grid.");seen.add(k);}
+ for(let i=0;i<book.slots.length;i++){const s=book.slots[i];const k=puzzleIdentity(s.data);if(s.number!==i+1||s.puzzleId!==s.versionPuzzleId||!s.valid||validatePuzzle(s.data,s.answer,s.type).length)errors.push("Puzzle "+(i+1)+": invalid content, numbering or answer.");if(seen.has(k))errors.push("Puzzle "+(i+1)+": duplicate grid.");seen.add(k);}
  if(errors.length)return result;
  const doc=new PDFDocument({autoFirstPage:false});doc.font(font);
  // Use actual embedded font metrics for every line and cell.
@@ -44,6 +45,14 @@ export function compose(book:SourceBook,input:LayoutPlan,font=fontBytes()):Docum
  const renderGroup=(pages:Page[],slots:SourceSlot[],answer:boolean)=>{
  const page=newPage(pages,answer?"answers":"puzzles"),cols=layout.density===4?2:1,rows=layout.density===1?1:2,gap=12,bw=(w-(cols-1)*gap)/cols,bh=(h-(rows-1)*gap)/rows;
  for(let i=0;i<slots.length;i++){const s=slots[i],d=s.data as Grid,a=s.answer as Paths,x=page.marginLeft+(i%cols)*(bw+gap),y=layout.margin+Math.floor(i/cols)*(bh+gap);
+ if(s.type==="maze"){
+ try{const maze=s.data as MazePayload,lines=wrap(answer?"Follow the marked solution route.":"Follow the open passages from Start to Finish.",layout.body,bw-8),top=lineH(layout.titleSize)+lines.length*lineH(layout.body)+lineH(layout.body)+14;
+ const cell=Math.floor(Math.min((bw-4)/maze.settings.cols,(bh-top-lineH(layout.body)-8)/maze.settings.rows,36)*100)/100;
+ if(cell<(layout.largePrint?18:8.64))throw Error("Maze cells cannot fit at the selected minimum size");
+ if(measure("Start (left)",layout.body)>bw||measure("Finish (right)",layout.body)>bw)throw Error("Endpoint labels do not fit");
+ page.blocks.push({maze:{data:maze,...(answer?{answer:s.answer as MazeAnswer}:{})},number:s.number,label:(answer?"Solution ":"Maze ")+s.number,grid:[],words:[],paths:[],box:{x,y,w:bw,h:bh},gridX:x+(bw-maze.settings.cols*cell)/2,gridY:y+top,cell,lines,answer,versionId:s.versionId});
+ }catch(e){errors.push("Page "+page.number+", maze "+s.number+": "+(e instanceof Error?e.message:"Layout does not fit")+". Choose fewer puzzles per page or a larger size.");}continue;
+ }
  const grid=d.settings?.caseStyle==="lower"?d.grid.map(r=>r.map(c=>c.toLowerCase())):d.grid;
  const words=d.displayWords?.map(e=>e.display)||d.words;
  try{const lines=answer?[]:wrap(words.join(" · "),layout.body,bw-8);
@@ -75,6 +84,14 @@ export async function renderPlan(plan:DocumentPlan,answerFile=false,font=fontByt
  for(const page of pages){doc.addPage({size:[plan.width,plan.height],margin:0});doc.strokeColor("black").fillColor("black").lineWidth(l.line);
  for(const line of page.lines||[])text(line.text,page.marginLeft,line.y,line.size);
  for(const b of page.blocks){text(b.label,b.box.x,b.box.y,l.titleSize);doc.fontSize(l.titleSize);let y=b.box.y+doc.currentLineHeight(true)+2;doc.fontSize(l.body);const step=doc.currentLineHeight(true)+2;for(const line of b.lines){text(line,b.box.x,y,l.body);y+=step;}
+ if(b.maze){const p=b.maze.data,cell=b.cell,gx=b.gridX,gy=b.gridY;const point=(r:number,c:number)=>[gx+(c+.5)*cell,gy+(r+.5)*cell] as const;
+ const vertical=p.settings.orientation==="vertical";
+ const endpoint=(which:"start"|"finish")=>{const [r,c]=p[which];const [px]=point(r,c);const label=which==="start"?"Start":"Finish";doc.fontSize(l.body);const xx=Math.max(b.box.x,Math.min(px-doc.widthOfString(label)/2,b.box.x+b.box.w-doc.widthOfString(label)));const yy=which==="start"?gy-doc.currentLineHeight()-3:gy+p.settings.rows*cell+3;text(label,xx,yy,l.body);};
+ if(vertical){endpoint("start");endpoint("finish");}else{doc.fontSize(l.body);text("Start (left)",b.box.x,gy-doc.currentLineHeight()-3,l.body);text("Finish (right)",b.box.x,gy+p.settings.rows*cell+3,l.body);}
+ if(b.maze.answer){const route=b.maze.answer.path;doc.save().strokeColor("#555555").lineWidth(Math.max(.5,cell*.18)).lineCap("round").dash(Math.max(1,cell*.25),{space:Math.max(1,cell*.14)});doc.moveTo(...point(...route[0]));for(const at of route.slice(1))doc.lineTo(...point(...at));doc.stroke().undash().restore();}
+ doc.strokeColor("black").lineWidth(l.line);for(const [x1,y1,x2,y2] of mazeSegments(p))doc.moveTo(gx+x1*cell,gy+y1*cell).lineTo(gx+x2*cell,gy+y2*cell).stroke();
+ if(p.settings.markers){for(const at of [p.start,p.finish])doc.circle(...point(...at),Math.min(2,cell*.12)).fill("black");}continue;
+ }
  if(b.answer)for(const p of b.paths){doc.save().strokeColor("#aaaaaa").lineWidth(b.cell*.7).lineCap("round").moveTo(b.gridX+(p.startCol+.5)*b.cell,b.gridY+(p.startRow+.5)*b.cell).lineTo(b.gridX+(p.endCol+.5)*b.cell,b.gridY+(p.endRow+.5)*b.cell).stroke().restore();}
  for(let r=0;r<b.grid.length;r++)for(let c=0;c<b.grid[r].length;c++){const x=b.gridX+c*b.cell,y=b.gridY+r*b.cell;doc.rect(x,y,b.cell,b.cell).stroke();doc.fontSize(l.cellText);center(b.grid[r][c],x,y+(b.cell-doc.currentLineHeight())/2,b.cell,l.cellText);}
  }

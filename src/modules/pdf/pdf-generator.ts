@@ -1,3 +1,7 @@
+import {isMazeProject} from "@/lib/project-contract";
+import {compose,renderPlan} from "./composer";
+import {readSource} from "./composer-source";
+import {classic} from "@/lib/composer-contract";
 import {studioMetadata} from "@/lib/project-contract";
 import { validateWordSearch, isCompleteBook } from "@/lib/book-integrity";
 import { ExportIntegrityError } from "./export-options";
@@ -94,6 +98,7 @@ export class PDFGenerator {
     }));
 
     if (!book) throw new ExportIntegrityError("Book not found");
+    if(isMazeProject(book.generationSettings)){const source=await readSource(book.id,book.userId);if(!source)throw new ExportIntegrityError("Project unavailable");const plan=compose(source,{...classic,size:opts.pageSize,answers:opts.includeSolutions?opts.solutionPlacement:"none"});if(plan.errors.length)throw new ExportIntegrityError(plan.errors.join("; "));return {buffer:await renderPlan(plan),pageCount:plan.pages.length};}
     if(studioMetadata(book.generationSettings).rightsApproved===false)throw new ExportIntegrityError("Resource rights review required before export");
     if (book.status !== 'ready' && book.status !== 'exported') throw new ExportIntegrityError('Book is not ready for export');
     if (!isCompleteBook(book.puzzleCount,book.bookPuzzles.length,0)) throw new ExportIntegrityError('Puzzle count mismatch: expected '+book.puzzleCount+', found '+book.bookPuzzles.length+'. Review the book before exporting.');
