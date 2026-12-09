@@ -10,18 +10,19 @@ type Summary={activeProjects:number;needsReview:number;activeJobs:number;recent:
 
 export default function DashboardPage(){
   const {isAuthenticated,user}=useAuth();
-  const [data,setData]=useState<Summary|null>(null);
+  const [entry,setEntry]=useState<{owner:string;summary:Summary}|null>(null);
+  const data=entry?.owner===user?.id?entry?.summary??null:null;
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState(false);
   const [revision,setRevision]=useState(0);
   useEffect(()=>{
-    if(!isAuthenticated||!user?.id){setData(null);return;}
+    if(!isAuthenticated||!user?.id){setEntry(null);return;}
     const controller=new AbortController();
     setLoading(true);setError(false);
-    fetch("/api/dashboard",{cache:"no-store",signal:controller.signal}).then(async response=>{
+    fetch("/api/dashboard",{cache:"no-store",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(65000)])}).then(async response=>{
       if(!response.ok)throw new Error("Summary unavailable");
       const summary:Summary=await response.json();
-      if(!controller.signal.aborted)setData(summary);
+      if(!controller.signal.aborted)setEntry({owner:user.id,summary});
     }).catch(()=>{if(!controller.signal.aborted)setError(true);}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
     return ()=>controller.abort();
   },[isAuthenticated,user?.id,revision]);
@@ -36,7 +37,7 @@ export default function DashboardPage(){
     </div>
     <section aria-labelledby="recent-title">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><h2 id="recent-title" className="text-xl font-semibold">Recent projects</h2><div className="flex items-center gap-2"><button type="button" aria-label="Refresh dashboard" disabled={loading} onClick={()=>setRevision(n=>n+1)} className="studio-icon-button"><RefreshCw size={18}/></button><Link href="/books" className="text-sm font-semibold text-indigo-700">View all</Link></div></div>
-      {loading&&!data?<div role="status" className="studio-panel text-slate-600">Loading projects…</div>:data?.recent?.length?<div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">{data.recent.map(book=><Link key={book.id} href={"/books/"+encodeURIComponent(book.id)} className="studio-panel flex min-w-0 flex-col gap-3 hover:border-indigo-400"><div className="flex items-center justify-between gap-2"><BookOpen size={24} className="text-indigo-700"/><span className="rounded bg-slate-100 px-2 py-1 text-xs capitalize text-slate-700">{book.status}</span></div><h3 className="break-words font-semibold">{book.title}</h3><p className="break-words text-sm text-slate-600">{book.theme} · {book._count.bookPuzzles}/{book.puzzleCount} puzzles</p><p className="text-xs text-slate-600">Updated {new Date(book.updatedAt).toLocaleDateString()}</p><span className="mt-auto inline-flex items-center gap-1 text-sm font-medium text-indigo-700">Continue <ArrowRight size={16}/></span></Link>)}</div>:data&&!error?<div className="studio-panel text-center"><BookOpen className="mx-auto mb-3 text-slate-500" size={32}/><h3 className="font-semibold">Create your first puzzle book</h3><p className="my-3 text-sm text-slate-600">Choose a theme and generate a Word Search collection.</p><Link href="/books/new" className="studio-primary inline-block">New book</Link></div>:null}
+      {loading&&!data?<div role="status" className="studio-panel text-slate-600">Loading projects…</div>:data?.recent?.length?<div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">{data.recent.map(book=><Link key={book.id} href={"/books/"+encodeURIComponent(book.id)} className="studio-panel flex min-w-0 flex-col gap-3 hover:border-indigo-400"><div className="flex items-center justify-between gap-2"><BookOpen size={24} className="text-indigo-700"/><span className="rounded bg-slate-100 px-2 py-1 text-xs capitalize text-slate-700">{book.status}</span></div><h3 className="break-words font-semibold">{book.title}</h3><p className="break-words text-sm text-slate-600">Word Search · {book.theme} · {book._count.bookPuzzles}/{book.puzzleCount} puzzles</p><p className="text-xs text-slate-600">Updated {new Date(book.updatedAt).toLocaleDateString()}</p><span className="mt-auto inline-flex items-center gap-1 text-sm font-medium text-indigo-700">Continue <ArrowRight size={16}/></span></Link>)}</div>:data&&!error?<div className="studio-panel text-center"><BookOpen className="mx-auto mb-3 text-slate-500" size={32}/><h3 className="font-semibold">Create your first puzzle book</h3><p className="my-3 text-sm text-slate-600">Choose a theme and generate a Word Search collection.</p><Link href="/books/new" className="studio-primary inline-block">New book</Link></div>:null}
     </section>
     {data&&<section className="studio-panel"><h2 className="text-xl font-semibold">Generation activity</h2>{data.recentJobs.length?<div className="mt-3 divide-y divide-slate-100">{data.recentJobs.map(job=><Link key={job.id} href={"/books/"+encodeURIComponent(job.id)} className="flex min-h-12 flex-wrap items-center justify-between gap-2 py-3 text-sm hover:text-indigo-700"><span className="font-medium">{job.title}</span><span className="text-slate-600">{job._count.bookPuzzles}/{job.puzzleCount} · {job.status}</span></Link>)}</div>:<p className="mt-2 text-sm text-slate-600">No books awaiting generation.</p>}</section>}
     <section className="studio-panel"><h2 className="text-xl font-semibold">Word Search</h2><p className="my-2 text-sm text-slate-600">Generate themed letter grids, review their answers and export your book.</p><Link href="/books/new" className="text-sm font-semibold text-indigo-700">Create a Word Search book</Link></section>

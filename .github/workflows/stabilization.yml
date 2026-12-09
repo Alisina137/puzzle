@@ -1,14 +1,14 @@
 name: Stabilization verification
 on:
   push:
-    branches: [main, stabilization-s02-s06, stabilization-s07-s10, stabilization-final-acceptance, stabilization-s10-r]
+    branches: [main, stabilization-s02-s06, stabilization-s07-s10, stabilization-final-acceptance, stabilization-s10-r, phase-01-foundation-final]
   pull_request:
     branches: [main]
 permissions:
   contents: read
 jobs:
   checks:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
       postgres:
@@ -60,5 +60,24 @@ jobs:
           node scripts/stabilization-integration.mjs
       - name: Read-only recovered book PDF and report verification
         run: npm run verify:recovery
+      - name: Install isolated browser test tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/studio-browser" --no-save --no-package-lock --ignore-scripts --no-audit playwright@1.58.2
+          "$RUNNER_TEMP/studio-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Studio browser acceptance
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/studio-browser/node_modules/playwright/index.mjs
+          STUDIO_SCREENSHOTS: ${{ runner.temp }}/studio-screenshots
+        run: |
+          npm run start > /tmp/studio-web.log 2>&1 &
+          WEB_PID=$!
+          trap 'kill "$WEB_PID" 2>/dev/null || true; tail -n 80 /tmp/studio-web.log' EXIT
+          node --import tsx scripts/studio-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-browser-screenshots
+          path: ${{ runner.temp }}/studio-screenshots
+          if-no-files-found: ignore
       - name: Isolated database backup and restore rehearsal
         run: bash scripts/verify-backup-restore.sh "${{ job.services.postgres.id }}"

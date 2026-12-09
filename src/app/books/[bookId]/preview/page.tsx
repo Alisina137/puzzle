@@ -148,7 +148,7 @@ export default function BookPreviewPage() {
         </div>
 
         {/* Preview */}
-        <div className="bg-gray-50 rounded-xl p-4">
+        <div className="bg-gray-50 rounded-xl p-2 sm:p-4 min-w-0">
           <BookPreview
             book={book}
             onExport={handleExport}

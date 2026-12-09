@@ -77,25 +77,27 @@ export function BookPreview({
       return <p className="text-gray-400">No grid data available</p>;
     }
 
-    const size = grid.length;
+    const size = grid[0].length;
+    const highlighted=new Set<string>();
+    if(showSolution&&Array.isArray(solution?.words))for(const w of solution.words){const len=typeof w.word==="string"?w.word.length:0;if(len<2)continue;const dr=(w.endRow-w.startRow)/(len-1),dc=(w.endCol-w.startCol)/(len-1);if(![-1,0,1].includes(dr)||![-1,0,1].includes(dc))continue;for(let i=0;i<len;i++)highlighted.add((w.startRow+i*dr)+":"+(w.startCol+i*dc));}
 
     return (
-      <div className="inline-block">
+      <div className="block max-w-full overflow-x-auto">
         <div
           className="grid gap-0.5"
           style={{
-            gridTemplateColumns: `repeat(${size}, minmax(28px, 1fr))`,
+            gridTemplateColumns: `repeat(${size}, minmax(24px, 32px))`,
           }}
         >
           {grid.map((row, rowIndex) =>
             row.map((cell, colIndex) => {
               const isInSolution =
-                solution?.grid?.[rowIndex]?.[colIndex] || false;
+                highlighted.has(rowIndex+":"+colIndex);
               return (
                 <div
                   key={`${rowIndex}-${colIndex}`}
                   className={cn(
-                    "w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-sm font-mono border border-gray-200 rounded",
+                    "aspect-square min-w-0 flex items-center justify-center text-sm font-mono border border-gray-200 rounded",
                     cell ? "bg-white text-gray-800" : "bg-gray-100",
                     isInSolution &&
                       showSolution &&
@@ -148,7 +150,7 @@ export function BookPreview({
             {book.difficultyLevel && ` � Difficulty: ${book.difficultyLevel}`}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setShowSolution(!showSolution)}
             className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors flex items-center gap-1"
@@ -208,11 +210,12 @@ export function BookPreview({
 
       {/* Grid View */}
       {viewMode === "grid" && (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4">
           {book.puzzles.map((puzzle, index) => (
-            <div
+            <button type="button"
               key={puzzle.id}
-              className="p-3 bg-white border border-gray-200 rounded-lg cursor-pointer hover:border-blue-400 transition-colors"
+              aria-label={"Open puzzle "+puzzle.displayNumber}
+              className="min-w-0 p-3 bg-white border border-gray-200 rounded-lg cursor-pointer hover:border-blue-400 transition-colors text-left"
               onClick={() => {
                 setCurrentPage(index);
                 setViewMode("single");
@@ -242,19 +245,19 @@ export function BookPreview({
               <p className="text-xs text-gray-400 text-center mt-2">
                 {puzzle.words.length} words
               </p>
-            </div>
+            </button>
           ))}
         </div>
       )}
 
       {/* Single View */}
       {viewMode === "single" && currentPuzzle && (
-        <div className="bg-white border border-gray-200 rounded-xl p-6">
+        <div className="bg-white border border-gray-200 rounded-xl p-3 sm:p-6 min-w-0">
           {/* Page Navigation */}
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-3">
               <button
-                onClick={goToPrevious}
+                aria-label="Previous puzzle" onClick={goToPrevious}
                 disabled={currentPage === 0}
                 className="p-1 rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
               >
@@ -264,7 +267,7 @@ export function BookPreview({
                 Puzzle {currentPuzzle.displayNumber} of {totalPages}
               </span>
               <button
-                onClick={goToNext}
+                aria-label="Next puzzle" onClick={goToNext}
                 disabled={currentPage === totalPages - 1}
                 className="p-1 rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
               >
@@ -310,13 +313,13 @@ export function BookPreview({
           </div>
 
           {/* Page Navigation (dots) */}
-          <div className="flex justify-center gap-1 mt-4">
+          <div className="flex flex-wrap justify-center gap-2 mt-4">
             {Array.from({ length: totalPages }).map((_, index) => (
               <button
                 key={index}
                 onClick={() => goToPage(index)}
                 className={cn(
-                  "w-2 h-2 rounded-full transition-colors",
+                  "w-5 h-5 rounded-full transition-colors",
                   index === currentPage
                     ? "bg-blue-500"
                     : "bg-gray-300 hover:bg-gray-400",

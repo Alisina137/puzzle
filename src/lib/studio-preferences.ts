@@ -19,3 +19,6 @@ export function savePreferences(id:string,value:StudioPreferences):boolean{
  if(!id||typeof window==="undefined")return false;
  try{localStorage.setItem(key(id),JSON.stringify(preferencesSchema.parse(value)));return true;}catch{return false;}
 }
+
+export function loadProjectView(id:string):"grid"|"list"{if(!loadPreferences(id).rememberListView)return "grid";try{return localStorage.getItem("puzzleforge.project-view."+encodeURIComponent(id))==="list"?"list":"grid";}catch{return "grid";}}
+export function saveProjectView(id:string,view:"grid"|"list"){if(!id||!loadPreferences(id).rememberListView)return;try{localStorage.setItem("puzzleforge.project-view."+encodeURIComponent(id),view);}catch{}}

@@ -2,6 +2,8 @@
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import Link from 'next/link';
+import {useAuth} from '@/hooks/useAuth';
+import {loadProjectView,saveProjectView} from '@/lib/studio-preferences';
 import {
   PlusCircle,
   BookOpen,
@@ -27,6 +29,10 @@ interface Book {
 const PAGE_SIZE = 9;
 
 export default function BooksPage() {
+  const {user}=useAuth();
+  const [view,setView]=useState<'grid'|'list'>('grid');
+  useEffect(()=>{if(user?.id)setView(loadProjectView(user.id));},[user?.id]);
+  const chooseView=(next:'grid'|'list')=>{setView(next);if(user?.id)saveProjectView(user.id,next)};
   const [books, setBooks] = useState<Book[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -136,7 +142,7 @@ export default function BooksPage() {
     return (
       <DashboardLayout>
         <div className="space-y-6">
-          <div className="flex justify-between items-center">
+          <div className="flex flex-wrap gap-3 justify-between items-center">
             <div>
               <h1 className="text-2xl font-bold text-gray-800">
                 My Books
@@ -183,7 +189,7 @@ export default function BooksPage() {
 
         {loading&&<p role="status" className="text-sm text-gray-600">Refreshing saved books…</p>}
         {/* Header */}
-        <div className="flex justify-between items-center">
+        <div className="flex flex-wrap gap-3 justify-between items-center">
           <div>
             <h1 className="text-2xl font-bold text-gray-800">
               My Books
@@ -204,6 +210,7 @@ export default function BooksPage() {
         </div>
 
         {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error} Showing the last loaded list. <button type="button" onClick={fetchBooks} className="underline">Retry</button></div>}
+        {books.length>0&&<div className="flex flex-wrap gap-2" aria-label="Project view"><button type="button" className="studio-secondary" aria-pressed={view==="grid"} onClick={()=>chooseView("grid")}>Grid view</button><button type="button" className="studio-secondary" aria-pressed={view==="list"} onClick={()=>chooseView("list")}>List view</button></div>}
         {/* Empty State */}
         {books.length === 0 ? (
           <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-12 text-center">
@@ -231,7 +238,7 @@ export default function BooksPage() {
         ) : (
           <>
             {/* Books Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className={view==="grid"?"grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4":"grid grid-cols-1 gap-3"}>
               {paginatedBooks.map((book) => (
                 <div
                   key={book.id}
@@ -282,7 +289,7 @@ export default function BooksPage() {
                           )
                         }
                         disabled={deletingBookId === book.id}
-                        className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="p-3 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors opacity-100 disabled:opacity-50 disabled:cursor-not-allowed"
                         title="Delete book"
                         aria-label={'Delete ' + book.title}
                       >
@@ -299,7 +306,7 @@ export default function BooksPage() {
                       {/* Open Book */}
                       <Link
                         href={'/books/' + book.id}
-                        className="p-1.5 text-blue-600 rounded-lg hover:bg-blue-50 transition-colors"
+                        className="p-3 text-blue-600 rounded-lg hover:bg-blue-50 transition-colors"
                         title="Open book"
                         aria-label={'Open ' + book.title}
                       >
