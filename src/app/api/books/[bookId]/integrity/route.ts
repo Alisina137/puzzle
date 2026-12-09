@@ -1,3 +1,4 @@
+import {readBoundedJson,BodyLimitError} from "@/lib/bounded-body";
 import {getServerSession} from 'next-auth';
 import {authOptions} from '@/lib/auth';
 import {withOwnedBookLock} from '@/modules/book/book-lock';
@@ -8,9 +9,9 @@ export async function PATCH(req:Request,{ params: routeParams }:{params:Promise<
   const params = await routeParams;
   const session=await getServerSession(authOptions);
   if(!session?.user?.id)return Response.json({error:'Unauthorized'},{status:401});
-  const parsed=z.object({expected:z.number().int().nonnegative(),actual:z.number().int().positive(),confirm:z.literal(true)}).safeParse(await req.json().catch(()=>null));
-  if(!parsed.success)return Response.json({error:'Explicit count confirmation required'},{status:400});
   try{
+  const parsed=z.object({expected:z.number().int().nonnegative(),actual:z.number().int().positive(),confirm:z.literal(true)}).safeParse(await readBoundedJson(req));
+  if(!parsed.success)return Response.json({error:'Explicit count confirmation required'},{status:400});
     const count=await withOwnedBookLock(params.bookId,session.user.id,async tx=>{
       const book=await tx.book.findUniqueOrThrow({where:{id:params.bookId},include:{bookPuzzles:{include:{puzzleVersion:true,puzzle:true,solution:true}}}});
       if(['pending','generating','exporting'].includes(book.status))throw new Error('Wait until active work finishes');
@@ -22,5 +23,5 @@ export async function PATCH(req:Request,{ params: routeParams }:{params:Promise<
       return links.length;
     });
     return Response.json({success:true,data:{puzzleCount:count}});
-  }catch(error){return Response.json({error:error instanceof Error&&['Wait until active work finishes','Book changed; reload before confirming','Fix invalid or missing solutions before confirming','Regenerate duplicate grids first'].includes(error.message)?error.message:'Unable to confirm count. Verify ownership and connection.'},{status:409});}
+  }catch(error){if(error instanceof BodyLimitError)return Response.json({error:error.message},{status:413});return Response.json({error:error instanceof Error&&['Wait until active work finishes','Book changed; reload before confirming','Fix invalid or missing solutions before confirming','Regenerate duplicate grids first'].includes(error.message)?error.message:'Unable to confirm count. Verify ownership and connection.'},{status:409});}
 }

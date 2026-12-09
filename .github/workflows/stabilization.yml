@@ -58,3 +58,5 @@ jobs:
           WEB_PID=$!
           trap 'kill "$WEB_PID" 2>/dev/null || true; tail -n 100 /tmp/puzzle-web.log' EXIT
           node scripts/stabilization-integration.mjs
+      - name: Isolated database backup and restore rehearsal
+        run: bash scripts/verify-backup-restore.sh "${{ job.services.postgres.id }}"

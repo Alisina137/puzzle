@@ -166,9 +166,7 @@ export async function DELETE(
     return Response.json(
       {
         error:
-          error instanceof Error
-            ? error.message
-            : "Failed to delete book",
+          "Failed to delete book; retry.",
       },
       { status: 500 },
     );

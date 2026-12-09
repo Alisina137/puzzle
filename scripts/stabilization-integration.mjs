@@ -122,6 +122,9 @@ try{
   assert.equal((await anon.json("/api/books")).status,401);
   assert.equal((await anon.request("/api/auth/register",{method:"POST",headers:{origin:"https://untrusted.test","content-type":"application/json"},body:"{}"})).status,403);
   assert.equal((await anon.json("/api/test","POST",{})).status,404);
+  const oversized=new ReadableStream({start(c){c.enqueue(new Uint8Array(70*1024));c.close();}});
+  assert.equal((await anon.request("/api/auth/callback/credentials",{method:"POST",body:oversized,duplex:"half",headers:{"content-type":"application/x-www-form-urlencoded"}})).status,413);
+  console.log("PASS chunked authentication request size limit");
   assert.equal((await anon.json("/api/auth/register","POST",{email:"invalid",password:"x"})).status,400);
   const password="Disposable-test-password-2026";
   const emailA="a-"+randomUUID()+"@example.test",emailB="b-"+randomUUID()+"@example.test";
@@ -211,6 +214,44 @@ try{
   assert.deepEqual(book.bookPuzzles.map(p=>p.position),[0,1,2]);
   await exportPDF(a,id,{pageSize:"A4",includeSolutions:false,solutionPlacement:"back"},4,true);
   console.log("PASS isolated legacy repair, missing-solution rejection, worker restart and transactional deletion");
+  // Force a real interrupted generation on the isolated database. A trigger
+  // deliberately slows inserts so the worker can be killed after a committed puzzle.
+  await stopWorker();
+  const crash=(await expectOk(a,"/api/books","POST",{...input,title:"Interrupted generation test",puzzleCount:12})).data.id;
+  await prisma.$executeRawUnsafe("CREATE FUNCTION ci_slow_puzzle() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN PERFORM pg_sleep(0.35); RETURN NEW; END $");
+  await prisma.$executeRawUnsafe("CREATE TRIGGER ci_slow_puzzle BEFORE INSERT ON book_puzzles FOR EACH ROW EXECUTE FUNCTION ci_slow_puzzle()");
+  try{
+    startWorker();
+    let partial=0;
+    for(let i=0;i<200;i++){
+      partial=await prisma.bookPuzzle.count({where:{bookId:crash}});
+      if(partial>0&&partial<12)break;
+      await sleep(50);
+    }
+    assert.ok(partial>0&&partial<12,"Expected partial committed progress");
+    const killed=worker;worker=null;
+    const exit=once(killed,"exit");killed.kill("SIGKILL");await exit;
+    const saved=await prisma.bookPuzzle.findMany({where:{bookId:crash},select:{id:true}});
+    assert.ok(saved.length>0&&saved.length<12);
+    await prisma.$executeRawUnsafe("DROP TRIGGER ci_slow_puzzle ON book_puzzles");
+    startWorker();
+    const recovered=await waitForBook(a,crash,12);
+    assert.ok(saved.every(p=>recovered.bookPuzzles.some(link=>link.id===p.id)),"Committed links must survive recovery");
+    assert.equal(new Set(recovered.bookPuzzles.map(p=>p.position)).size,12);
+    console.log("PASS interrupted active worker recovery with committed records preserved");
+  }finally{
+    await prisma.$executeRawUnsafe("DROP TRIGGER IF EXISTS ci_slow_puzzle ON book_puzzles");
+    await prisma.$executeRawUnsafe("DROP FUNCTION IF EXISTS ci_slow_puzzle()");
+  }
+  // Registration limits are global for the local workspace. Verify after functional tests.
+  let limited=false;
+  for(let i=0;i<12;i++){
+    const result=await anon.json("/api/auth/register","POST",{email:"invalid",password:"x"});
+    if(result.status===429){limited=true;break;}
+    assert.equal(result.status,400);
+  }
+  assert.ok(limited,"Expected rate limit response");
+  console.log("PASS registration throttling");
   console.log("STABILIZATION HTTP/WORKER/PDF SMOKE PASSED");
 }finally{
   await stopWorker();
