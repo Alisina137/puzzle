@@ -51,7 +51,7 @@ export function generateScramble(settings:ScrambleSettings,source:Entry[],seed:n
  if(!Array.isArray(source))throw Error("Word source required");
  const entries=[...new Map(source.filter(v=>v&&typeof v.display==="string"&&typeof v.normalized==="string"&&
   /^[A-Z]{3,16}$/.test(v.normalized)&&v.normalized.length>=s.minLength&&v.normalized.length<=s.maxLength&&
-  new Set(v.normalized).size>=2&&normalizeEntries([v.display],true).entries[0]?.normalized===v.normalized).map(v=>[v.normalized,v])).values()];
+  new Set(v.normalized).size>=2&&normalizeEntries([v.display],true).entries[0]?.normalized===v.normalized).map(v=>[letters(v.normalized),v])).values()];
  if(entries.length<s.count)throw Error("Not enough distinct eligible words for Word Scramble");
  const rng=seeded(seed),selected=permute(entries,rng).slice(0,s.count);
  const items:ScrambleItem[]=selected.map((entry,i)=>({number:i+1,scrambled:scramble(entry.normalized,rng),hint:s.hint==="first-letter"?entry.normalized[0]:s.hint==="length"?String(entry.normalized.length):""}));
