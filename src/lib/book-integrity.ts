@@ -1,3 +1,4 @@
+import {validateStandard,type WordSearchPayload,type WordSearchAnswer} from "./engines/word-search";
 export function validateWordSearch(content: unknown, solution: unknown): string[] {
   const p = (content ?? {}) as Record<string,unknown>;
   const s = (solution ?? {}) as Record<string,unknown>;
@@ -20,6 +21,7 @@ export function validateWordSearch(content: unknown, solution: unknown): string[
     if (![dr,dc].every(x=>[-1,0,1].includes(x)) || (dr===0&&dc===0) || r<0 || c<0 || er<0 || ec<0 || r>=grid.length || er>=grid.length || c>=grid[0].length || ec>=grid[0].length) { errors.push("Invalid solution path"); continue; }
     for(let i=0;i<a.word.length;i++) if(grid[r+i*dr]?.[c+i*dc]!==a.word[i]) {errors.push("Solution letters do not match "+a.word);break;}
   }
+  if(p.engine==="word-search")errors.push(...validateStandard(p as unknown as WordSearchPayload,s as unknown as WordSearchAnswer));
   return errors;
 }
 export function isCompleteBook(expected:number,actual:number,invalid:number):boolean {

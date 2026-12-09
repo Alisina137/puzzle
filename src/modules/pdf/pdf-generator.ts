@@ -1,5 +1,4 @@
 import {studioMetadata} from "@/lib/project-contract";
-import {validateStandard,type WordSearchPayload,type WordSearchAnswer} from "@/lib/engines/word-search";
 import { validateWordSearch, isCompleteBook } from "@/lib/book-integrity";
 import { ExportIntegrityError } from "./export-options";
 import { retryDatabaseRead } from "@/lib/read-retry";
@@ -102,7 +101,6 @@ export class PDFGenerator {
     for(const link of book.bookPuzzles){
       const content=link.puzzleVersion.data;
       const errors=validateWordSearch(content,link.solution?.data);
-      if((content as {engine?:string})?.engine==="word-search")errors.push(...validateStandard(content as unknown as WordSearchPayload,link.solution?.data as unknown as WordSearchAnswer));
       if(link.puzzleVersion.puzzleId!==link.puzzleId||link.puzzle.type!=='wordsearch'||link.solution?.isValid===false||errors.length)throw new ExportIntegrityError('Puzzle #'+link.displayNumber+' has invalid content or solution. Regenerate it before exporting.');
       const key=JSON.stringify((content as any)?.grid);
       if(grids.has(key))throw new ExportIntegrityError('Duplicate grid at puzzle #'+link.displayNumber+'. Regenerate it before exporting.');
@@ -265,7 +263,9 @@ export class PDFGenerator {
     const data = this.parsePuzzleData(bookPuzzle.puzzleVersion?.data);
 
     const grid = this.normalizeGrid(data.grid);
-    const words = this.normalizeWords(data.words);
+    const raw=bookPuzzle.puzzleVersion?.data;
+    const lower=raw?.engine==="word-search"&&raw?.settings?.caseStyle==="lower";
+    const words = raw?.engine==="word-search"&&Array.isArray(raw.displayWords)?raw.displayWords.map((w:{display:string})=>w.display):this.normalizeWords(data.words);
 
     doc.font("Helvetica-Bold");
     doc.fontSize(16);
@@ -291,7 +291,7 @@ export class PDFGenerator {
 
     doc.moveDown(0.75);
 
-    this.drawGrid(doc, grid);
+    this.drawGrid(doc, lower?grid.map(row=>row.map(c=>c.toLowerCase())):grid);
 
     doc.moveDown(0.5);
 

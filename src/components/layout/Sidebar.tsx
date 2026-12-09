@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, LayoutDashboard, Settings, HelpCircle, Plus, X, PanelLeftClose, PanelLeftOpen, ListChecks } from "lucide-react";
+import { BookOpen, LayoutDashboard, Settings, HelpCircle, Plus, X, PanelLeftClose, PanelLeftOpen, ListChecks, Puzzle, LibraryBig } from "lucide-react";
 
 const items = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/projects", label: "Projects", icon: BookOpen },
+  { href: "/generators", label: "Puzzle Lab", icon: Puzzle },
+  { href: "/library", label: "Content Library", icon: LibraryBig },
   { href: "/jobs", label: "Jobs", icon: ListChecks },
   { href: "/settings", label: "Settings", icon: Settings },
   { href: "/help", label: "Help", icon: HelpCircle },

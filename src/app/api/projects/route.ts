@@ -1,5 +1,6 @@
 import {getServerSession} from "next-auth";
 import {authOptions} from "@/lib/auth";
+import {ResourceError} from "@/modules/library/resource.service";
 import {prisma} from "@/lib/prisma";
 import {Prisma} from "@prisma/client";
 import {projectInput} from "@/lib/project-contract";
@@ -15,5 +16,5 @@ export async function GET(req:Request){
 export async function POST(req:Request){
  const session=await getServerSession(authOptions);if(!session?.user?.id)return Response.json({error:"Unauthorized"},{status:401});
  try{const p=z.object({key:z.string().min(16).max(100),input:projectInput}).strict().safeParse(await readBoundedJson(req));if(!p.success)return Response.json({error:"Invalid project configuration",details:p.error.issues},{status:400});return Response.json(await createProject(session.user.id,p.data.input,p.data.key),{status:201});}
- catch(e){return Response.json({error:e instanceof ProjectConflict?e.message:"Could not save draft. Retry using the same request."},{status:e instanceof ProjectConflict?409:e instanceof BodyLimitError?413:503});}
+ catch(e){return Response.json({error:e instanceof ProjectConflict||e instanceof ResourceError?e.message:"Could not save draft. Retry using the same request."},{status:e instanceof ProjectConflict?409:e instanceof ResourceError?e.status:e instanceof BodyLimitError?413:503});}
 }

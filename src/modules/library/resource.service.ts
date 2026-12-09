@@ -19,7 +19,7 @@ export async function saveResource(owner:string,input:ResourceInput,previous?:st
  if(input.kind==="word-lists"&&(!normalized.entries.length||normalized.rejected.length||normalized.duplicates.length))throw new ResourceError("Review rejected or duplicate entries before saving");
  if(input.kind==="themes"&&!input.listIds.length)throw new ResourceError("Attach at least one word list");
  const linked:Entry[]=[];let approved=rightsApproved(input.rights);
- if(input.kind==="themes")for(const id of [...new Set(input.listIds)]){const r=await getResource(owner,id);if(r.archived||r.input.kind!=="word-lists")throw new ResourceError("Attached word list unavailable");linked.push(...normalizeEntries(r.input.words,r.input.strip).entries);approved=approved&&rightsApproved(r.input.rights);}
+ if(input.kind==="themes")for(const id of [...new Set(input.listIds)]){const r=await getResource(owner,id);if(!(await listResources(owner)).some(x=>x.id===id)||r.archived||r.input.kind!=="word-lists")throw new ResourceError("Attached word list unavailable");linked.push(...normalizeEntries(r.input.words,r.input.strip).entries);approved=approved&&rightsApproved(r.input.rights);}
  if(input.kind==="themes"&&linked.length>10000)throw new ResourceError("Theme exceeds 10,000 attached entries");
  const entries=input.kind==="themes"?[...new Map(linked.map(e=>[e.normalized,e])).values()]:normalized.entries;
  return prisma.$transaction(async tx=>{

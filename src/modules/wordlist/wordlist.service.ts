@@ -1,3 +1,4 @@
+import {resourcePrefix} from "@/lib/engines/resource-contract";
 import { prisma } from "@/lib/prisma";
 
 export interface CreateWordListInput {
@@ -31,6 +32,7 @@ export class WordListService {
    */
   static async createWordList(userId: string, data: CreateWordListInput) {
     try {
+      if(data.description?.startsWith(resourcePrefix))throw new Error("Reserved description");
       const wordList = await prisma.customWordList.create({
         data: {
           name: data.name,
@@ -54,10 +56,7 @@ export class WordListService {
     try {
       const wordLists = await prisma.customWordList.findMany({
         where: {
-          OR: [
-            { userId: userId },
-            { isPublic: true },
-          ],
+          AND:[{OR:[{description:null},{NOT:{description:{startsWith:resourcePrefix}}}]},{OR:[{userId},{isPublic:true}]}],
         },
         orderBy: {
           createdAt: "desc",
@@ -86,7 +85,7 @@ export class WordListService {
       const wordList = await prisma.customWordList.findUnique({
         where,
       });
-      return wordList;
+      return wordList?.description?.startsWith(resourcePrefix)?null:wordList;
     } catch (error) {
       console.error("[WordListService] Error fetching word list:", error);
       return null;
@@ -103,10 +102,11 @@ export class WordListService {
         where: { id },
       });
 
-      if (!existing || existing.userId !== userId) {
+      if (!existing || existing.userId !== userId || existing.description?.startsWith(resourcePrefix)) {
         return null;
       }
 
+      if(data.description?.startsWith(resourcePrefix))return null;
       const wordList = await prisma.customWordList.update({
         where: { id },
         data: {
@@ -133,7 +133,7 @@ export class WordListService {
         where: { id },
       });
 
-      if (!existing || existing.userId !== userId) {
+      if (!existing || existing.userId !== userId || existing.description?.startsWith(resourcePrefix)) {
         throw new Error("Word list not found or unauthorized");
       }
 
@@ -153,7 +153,7 @@ export class WordListService {
   static async getPublicWordLists() {
     try {
       const wordLists = await prisma.customWordList.findMany({
-        where: { isPublic: true },
+        where: { isPublic: true,NOT:{description:{startsWith:resourcePrefix}} },
         orderBy: {
           createdAt: "desc",
         },

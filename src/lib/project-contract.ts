@@ -1,8 +1,10 @@
 import {z} from "zod";
+import {settingsSchema} from "./engines/word-search";
+import {sourceSchema} from "./engines/lab-contract";
 export const activeStatuses=["pending","generating","cancel-requested","exporting"];
 export const editableStatus=(status:string)=>!activeStatuses.includes(status)&&status!=="archived";
 export const layoutSchema=z.object({pageSize:z.enum(["A4","Letter"]),solutionPlacement:z.enum(["back","after"])});
-export const projectInput=z.object({title:z.string().trim().min(1).max(120),theme:z.enum(["animals","space","travel","food","sports"]),targetAudience:z.enum(["Children","Teenagers","Adults","Seniors","PuzzleEnthusiasts"]),difficultyLevel:z.enum(["Easy","Medium","Hard","Expert"]),puzzleCount:z.number().int().min(1).max(300),productType:z.enum(["book","worksheet"]),layout:layoutSchema}).strict().refine(p=>p.productType!=="worksheet"||p.puzzleCount<=10,"Worksheets support 1–10 puzzles");
+export const projectInput=z.object({title:z.string().trim().min(1).max(120),theme:z.enum(["animals","space","travel","food","sports"]),targetAudience:z.enum(["Children","Teenagers","Adults","Seniors","PuzzleEnthusiasts"]),difficultyLevel:z.enum(["Easy","Medium","Hard","Expert"]),puzzleCount:z.number().int().min(1).max(300),productType:z.enum(["book","worksheet"]),layout:layoutSchema,engine:z.object({settings:settingsSchema,source:sourceSchema,seed:z.number().int().min(-2147483648).max(2147483647).optional()}).strict().optional()}).strict().refine(p=>p.productType!=="worksheet"||p.puzzleCount<=10,"Worksheets support 1–10 puzzles");
 export type ProjectInput=z.infer<typeof projectInput>;
 export type ProjectLayout=z.infer<typeof layoutSchema>;
 export function objectValue(value:unknown):Record<string,unknown>{return value&&typeof value==="object"&&!Array.isArray(value)?value as Record<string,unknown>:{};}

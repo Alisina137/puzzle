@@ -1,6 +1,7 @@
 import {prisma} from "@/lib/prisma";
 import {Prisma} from "@prisma/client";
-import {createHash,randomUUID} from "node:crypto";
+import {snapshotResource,ResourceError} from "@/modules/library/resource.service";
+import {randomBytes,createHash,randomUUID} from "node:crypto";
 import {withOwnedBookLock} from "./book-lock";
 import {mergeStudio,studioMetadata,editableStatus,type ProjectInput,type ProjectLayout} from "@/lib/project-contract";
 import {validateWordSearch} from "@/lib/book-integrity";
@@ -11,11 +12,14 @@ const hash=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).d
 const json=(value:unknown)=>value as Prisma.InputJsonValue;
 export async function createProject(owner:string,input:ProjectInput,key:string){
  const id="project-"+hash([owner,key]).slice(0,48),digest=hash(input);
- const config=await ConfigTemplateService.getRecommendation(input.targetAudience,input.difficultyLevel);
- const settings=mergeStudio(config??{}, {createDigest:digest,productType:input.productType,layout:input.layout,revision:0});
  const existing=await prisma.book.findFirst({where:{id,userId:owner}});
  if(existing){if(studioMetadata(existing.generationSettings).createDigest!==digest)throw new ProjectConflict("Creation key already used for different settings");return existing;}
- try{return await prisma.book.create({data:{id,userId:owner,title:input.title,theme:input.theme,puzzleCount:input.puzzleCount,targetAudience:input.targetAudience,difficultyLevel:input.difficultyLevel,status:"draft",generationSettings:json(settings)}});}
+ const config=await ConfigTemplateService.getRecommendation(input.targetAudience,input.difficultyLevel);
+ const snapshot=input.engine?await snapshotResource(owner,input.engine.source):null;
+ if(snapshot&&input.engine&&snapshot.entries.filter(e=>e.normalized.length<=input.engine!.settings.size&&e.normalized.length>=2).length<input.engine.settings.count)throw new ResourceError("Not enough distinct eligible words");
+ const engine=input.engine&&snapshot?{version:1,settings:input.engine.settings,seed:input.engine.seed??randomBytes(4).readInt32LE(),snapshot}:null;
+ const settings=mergeStudio(config??{}, {createDigest:digest,productType:input.productType,layout:input.layout,revision:0,...(engine?{engine,rightsApproved:snapshot!.approved}:{})});
+ try{return await prisma.book.create({data:{id,userId:owner,title:input.title,theme:snapshot?.name.slice(0,100)||input.theme,puzzleCount:input.puzzleCount,targetAudience:input.targetAudience,difficultyLevel:input.difficultyLevel,status:"draft",generationSettings:json(settings)}});}
  catch(error){if(!(error instanceof Prisma.PrismaClientKnownRequestError)||error.code!=="P2002")throw error;const book=await prisma.book.findFirst({where:{id,userId:owner}});if(!book||studioMetadata(book.generationSettings).createDigest!==digest)throw new ProjectConflict("Creation key already used");return book;}
 }
 export async function mutateProject(owner:string,id:string,input:{action:"save"|"archive"|"restore"|"duplicate"|"delete";revision:string;title?:string;layout?:ProjectLayout;confirmation?:string;key?:string}){
