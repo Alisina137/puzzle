@@ -20,7 +20,7 @@ export function secretCodePreset(level:string):SecretCodeSettings{
 function mix<T>(array:T[],rng:()=>number){const a=[...array];for(let i=a.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 function checksum(word:string,seed:number,index:number){let h=2166136261>>>0;for(const ch of seed+":"+index+":"+word){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return(h>>>0).toString(16).padStart(8,"0");}
 export function validateSecretCode(data:SecretCodePayload,answer:SecretCodeAnswer):string[]{
- if(data?.engine!=="secret-code"||data.version!==1||!Number.isInteger(data.seed)||!secretCodeSettingsSchema.safeParse(data.settings).success)return ["Invalid Secret Code contract"];
+ if(data?.engine!=="secret-code"||data.version!==1||(!Number.isInteger(data.seed)||data.seed< -2147483648||data.seed>2147483647)||!secretCodeSettingsSchema.safeParse(data.settings).success)return ["Invalid Secret Code contract"];
  const errors:string[]=[];const s=data.settings;
  if(!Array.isArray(data.items)||data.items.length!==s.count||!Array.isArray(data.hints)||data.hints.length!==s.revealed||
  !Array.isArray(answer?.alphabet)||answer.alphabet.length!==26||new Set(answer.alphabet).size!==26||
