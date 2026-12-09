@@ -28,6 +28,8 @@ try{
  const owner=await prisma.user.create({data:{email,name:"Phase07 tester",password:await bcrypt.hash(password,10)}});
  await page.goto(origin+"/login");await page.locator("#login-email").fill(email);await page.locator("#login-password").fill(password);
  await page.getByRole("button",{name:"Sign In",exact:true}).click();await page.waitForURL(u=>u.pathname==="/dashboard");
+ const impossible={title:"Invalid decoder alphabet",theme:"animals",targetAudience:"Adults",difficultyLevel:"Easy",puzzleCount:1,productType:"worksheet",layout:{pageSize:"A4",solutionPlacement:"back"},engine:{type:"secret-code",settings:{count:3,minLength:3,maxLength:10,revealed:6},source:{type:"paste",words:["ABAB","BABA","AABB"]},seed:13}};
+ await api("/api/projects",{method:"POST",data:{key:randomUUID(),input:impossible}},400);
  worker=spawn(process.execPath,["--import","tsx","src/workers/generation.worker.ts"],{stdio:"inherit",env:process.env});
  const source={type:"system",id:"animals"},snapshot=await snapshotResource(owner.id,source);
  for(const engine of ["crossword","secret-code"]){
