@@ -22,6 +22,8 @@ export async function PATCH(req:Request,{ params: routeParams }:{params:Promise<
       await tx.book.update({where:{id:book.id},data:{puzzleCount:links.length,status:'ready'}});
       return links.length;
     });
+    const {QualityReportService}=await import("@/modules/quality/quality-report.service");
+    await QualityReportService.generateReport(params.bookId).catch(()=>null);
     return Response.json({success:true,data:{puzzleCount:count}});
   }catch(error){if(error instanceof BodyLimitError)return Response.json({error:error.message},{status:413});return Response.json({error:error instanceof Error&&['Wait until active work finishes','Book changed; reload before confirming','Fix invalid or missing solutions before confirming','Regenerate duplicate grids first'].includes(error.message)?error.message:'Unable to confirm count. Verify ownership and connection.'},{status:409});}
 }

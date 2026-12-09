@@ -22,7 +22,8 @@
     "doctor": "node --env-file=.env scripts/doctor.mjs",
     "test:reliability": "node --test tests/read-retry.test.mjs",
     "test:stabilization": "node --test tests/stabilization.test.mjs tests/read-retry.test.mjs tests/final-stabilization.test.mjs tests/closure.test.mjs",
-    "audit:integrity": "node --env-file=.env scripts/audit-integrity.mjs"
+    "audit:integrity": "node --env-file=.env scripts/audit-integrity.mjs",
+    "verify:recovery": "node --env-file-if-exists=.env --import tsx scripts/verify-recovery.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

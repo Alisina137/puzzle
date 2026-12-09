@@ -1,7 +1,7 @@
 name: Stabilization verification
 on:
   push:
-    branches: [main, stabilization-s02-s06, stabilization-s07-s10, stabilization-final-acceptance]
+    branches: [main, stabilization-s02-s06, stabilization-s07-s10, stabilization-final-acceptance, stabilization-s10-r]
   pull_request:
     branches: [main]
 permissions:
@@ -58,5 +58,7 @@ jobs:
           WEB_PID=$!
           trap 'kill "$WEB_PID" 2>/dev/null || true; tail -n 100 /tmp/puzzle-web.log' EXIT
           node scripts/stabilization-integration.mjs
+      - name: Read-only recovered book PDF and report verification
+        run: npm run verify:recovery
       - name: Isolated database backup and restore rehearsal
         run: bash scripts/verify-backup-restore.sh "${{ job.services.postgres.id }}"

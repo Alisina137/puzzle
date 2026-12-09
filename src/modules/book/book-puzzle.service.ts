@@ -31,6 +31,9 @@ export class BookPuzzleService {
         for(let i=0;i<remaining.length;i++)await tx.bookPuzzle.update({where:{id:remaining[i].id},data:{position:i,displayNumber:i+1}});
         await tx.book.update({where:{id:bookId},data:{puzzleCount:Math.max(0,book.puzzleCount-1),status:remaining.length===book.puzzleCount-1&&remaining.length>0?book.status:"failed"}});
       });
+      // Refresh the report after the committed edit; failure must not misreport a successful deletion.
+      const {QualityReportService}=await import("@/modules/quality/quality-report.service");
+      await QualityReportService.generateReport(bookId).catch(()=>null);
       return {
         success: true,
         message: "Puzzle deleted successfully",
