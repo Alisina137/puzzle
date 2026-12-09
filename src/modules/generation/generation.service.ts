@@ -116,7 +116,7 @@ export class GenerationService {
           return "saved";
         });
         if(saved==="stopped"||saved==="full"){stopped=true;break;}
-        if(saved==="duplicate"){seen.add(candidate.fingerprint);continue;}
+        if(saved==="duplicate"){seen.add(candidate.fingerprint);rejected++;continue;}
         seen.add(candidate.fingerprint);
         if(!DifficultyScorer.meetsTarget(candidate.difficultyScore.score,book.difficultyLevel||"Medium"))result.warnings.push("Generated puzzle has a verified solution but differs from the requested difficulty score");
         added=true;break;

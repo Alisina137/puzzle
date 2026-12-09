@@ -8,7 +8,7 @@ import type {Prisma} from "@prisma/client";
 const json=(v:unknown)=>v as Prisma.InputJsonValue;
 const gridKey=(v:unknown)=>JSON.stringify((v as {grid?:unknown})?.grid);
 function answerFor(value:unknown){
- const d=value as Parameters<typeof SolutionGenerator.generateSolution>[0] extends never?never:{grid:string[][];placedWords:Parameters<typeof SolutionGenerator.generateSolution>[1]};
+ const d=value as {grid:string[][];placedWords:Parameters<typeof SolutionGenerator.generateSolution>[1]};
  try{const answer=SolutionGenerator.generateSolution(d.grid,d.placedWords);const safe={grid:answer.grid,words:answer.words};return validateWordSearch(value,safe).length?null:safe;}catch{return null;}
 }
 async function versionsFor(tx:Prisma.TransactionClient,bookId:string,linkId:string){
