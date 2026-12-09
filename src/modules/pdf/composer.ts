@@ -130,6 +130,18 @@ export async function renderPlan(plan:DocumentPlan,answerFile=false,font=fontByt
   doc.save().strokeColor("black").lineWidth(2);for(const s of q.segments)doc.moveTo(xx+s[0][0]*cell,yy+s[0][1]*cell).lineTo(xx+s[1][0]*cell,yy+s[1][1]*cell).stroke();doc.restore();
   if(b.answer&&q.reflected){doc.save().strokeColor("#444444").lineWidth(1.8).dash(5,{space:2});for(const s of q.reflected)doc.moveTo(xx+s[0][0]*cell,yy+s[0][1]*cell).lineTo(xx+s[1][0]*cell,yy+s[1][1]*cell).stroke();doc.undash().restore();}continue;
  }
+ if(b.sudoku){
+  const q=b.sudoku,cell=b.cell,xx=b.gridX,yy=b.gridY;
+  for(let r=0;r<q.size;r++)for(let col=0;col<q.size;col++){const x=xx+col*cell,y=yy+r*cell,v=b.answer?q.solved[r][col]:q.givens[r][col];doc.rect(x,y,cell,cell).stroke();if(v){doc.fontSize(l.cellText);center(String(v),x,y+(cell-doc.currentLineHeight())/2,cell,l.cellText);}}
+  doc.save().lineWidth(Math.max(1.5,l.line*2));for(let r=0;r<=q.size;r+=q.boxRows)doc.moveTo(xx,yy+r*cell).lineTo(xx+q.size*cell,yy+r*cell).stroke();for(let col=0;col<=q.size;col+=q.boxCols)doc.moveTo(xx+col*cell,yy).lineTo(xx+col*cell,yy+q.size*cell).stroke();doc.restore();continue;
+ }
+ if(b.kakuro){
+  const q=b.kakuro,cell=b.cell,xx=b.gridX,yy=b.gridY;
+  for(let r=0;r<q.cells.length;r++)for(let col=0;col<q.cells[r].length;col++){const v=q.cells[r][col],x=xx+col*cell,y=yy+r*cell;if(v.kind==="block"){
+   doc.save().fillColor("#222222").rect(x,y,cell,cell).fill().restore();doc.rect(x,y,cell,cell).stroke();
+   if(v.down!==undefined||v.right!==undefined){doc.save().strokeColor("#bbbbbb").lineWidth(.7).moveTo(x,y).lineTo(x+cell,y+cell).stroke();const f=Math.min(9,cell*.24);doc.fillColor("white").fontSize(f);if(v.down!==undefined)text(String(v.down),x+cell-2-doc.widthOfString(String(v.down)),y+1,f);if(v.right!==undefined)text(String(v.right),x+2,y+cell-doc.currentLineHeight()-1,f);doc.restore();}
+  }else{doc.rect(x,y,cell,cell).stroke();const n=b.answer?q.solved[r][col]:v.given;if(n){doc.fontSize(l.cellText);center(String(n),x,y+(cell-doc.currentLineHeight())/2,cell,l.cellText);}}}continue;
+ }
  if(b.nonogram){
   const q=b.nonogram,n=q.size,cell=b.cell,xx=b.gridX,yy=b.gridY;
   const clueSize=Math.min(l.cellText,cell*.68);doc.fontSize(clueSize);
