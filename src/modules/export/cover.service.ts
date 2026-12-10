@@ -14,7 +14,8 @@ import {watermarkSample} from "./marketing-render";
 import {classic,sizes,planSchema} from "@/lib/composer-contract";
 import {digest} from "@/modules/pdf/composer";
 import {rasterPage,zipFiles,pngSize,sha,imageSize,convertImage,marketingMockup} from "./marketing-render";
-import {randomUUID} from "node:crypto";
+import {randomUUID,createHash} from "node:crypto";
+import {createReadStream} from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {z} from "zod";
@@ -27,8 +28,8 @@ async function bookFor(owner:string,id:string){const b=await prisma.book.findFir
 function dimensions(settings:unknown):readonly [number,number]{const layout=planSchema.safeParse(studioMetadata(settings).composer);return sizes[layout.success?layout.data.size:projectLayout(settings)?.pageSize??classic.size];}
 function specFor(b:{title:string;generationSettings:unknown},content?:CoverContent){const saved=coverSchema.safeParse(studioMetadata(b.generationSettings).cover);const plan=planSchema.safeParse(studioMetadata(b.generationSettings).composer);const base=saved.success?saved.data:defaultCover(b.title,plan.success?plan.data.author:"");if(!content||base.design)return base;const audience=content.facts.audience;return {...base,...(!saved.success?{titleSize:audience==="Children"?36:audience==="Teenagers"?42:audience==="Seniors"?52:audience==="PuzzleEnthusiasts"?56:48,align:audience==="Children"||audience==="Teenagers"?"center" as const:"left" as const}:{}),design:choices(content.facts)[0]};}
 function artifactPath(id:string,name:Manifest["name"]){if(!/^cover-[a-f0-9-]{36}$/.test(id))throw new StudioExportError("Invalid cover artifact",404);return path.resolve(process.env.STORAGE_PATH||"./storage","cover-exports",id,name);}
-async function validFile(id:string,m:Manifest){try{const file=artifactPath(id,m.name),st=await fs.lstat(file);if(!st.isFile()||st.isSymbolicLink()||st.size!==m.bytes)return false;return sha(await fs.readFile(file))===m.sha256;}catch{return false;}}
-function sameInterior(a:NonNullable<ReturnType<typeof snapshotOf>>["plan"],b:NonNullable<ReturnType<typeof snapshotOf>>["plan"]){return digest([a.layout,a.width,a.height,a.pages,a.answerRefs])===digest([b.layout,b.width,b.height,b.pages,b.answerRefs]);}
+async function validFile(id:string,m:Manifest){try{const file=artifactPath(id,m.name),st=await fs.lstat(file);if(!st.isFile()||st.isSymbolicLink()||st.size!==m.bytes)return false;const hash=createHash("sha256");for await(const chunk of createReadStream(file))hash.update(chunk);return hash.digest("hex")===m.sha256;}catch{return false;}}
+function sameInterior(a:NonNullable<ReturnType<typeof snapshotOf>>["plan"],b:NonNullable<ReturnType<typeof snapshotOf>>["plan"]){return digest([a.title,a.layout,a.width,a.height,a.pages,a.answerRefs])===digest([b.title,b.layout,b.width,b.height,b.pages,b.answerRefs]);}
 async function interior(owner:string,bookId:string,interiorId:string,print=false){
  const row=await prisma.export.findFirst({where:{id:interiorId,userId:owner,bookId,format:"studio-pdf",status:"completed"}}),snapshot=snapshotOf(row?.options);
  if(!row||!snapshot)throw new StudioExportError("Select a completed interior from this project");
@@ -39,7 +40,7 @@ async function interior(owner:string,bookId:string,interiorId:string,print=false
 export async function coverDetails(owner:string,id:string){
  const b=await bookFor(owner,id),[width,height]=dimensions(b.generationSettings),content=await coverContent(owner,id);
  const rows=await prisma.export.findMany({where:{bookId:id,userId:owner,format:{in:["cover-asset","studio-pdf"]},status:"completed"},orderBy:{createdAt:"desc"},take:100});
- const assets=await Promise.all(rows.filter(r=>r.format==="cover-asset").map(async r=>{const p=manifestSchema.safeParse(r.options);return p.success?{id:r.id,kind:p.data.kind,name:p.data.name,bytes:p.data.bytes,createdAt:r.createdAt,available:await validFile(r.id,p.data)}:null;}));
+ const assets=[];const covers=rows.filter(r=>r.format==="cover-asset");for(let i=0;i<covers.length;i+=4)assets.push(...await Promise.all(covers.slice(i,i+4).map(async r=>{const p=manifestSchema.safeParse(r.options);return p.success?{id:r.id,kind:p.data.kind,name:p.data.name,bytes:p.data.bytes,createdAt:r.createdAt,available:await validFile(r.id,p.data)}:null;})));
  return {revision:b.updatedAt.toISOString(),spec:specFor(b,content),history:history(b.generationSettings),facts:content.facts,variations:choices(content.facts),visualTypes:content.visuals.map(v=>v.type),availableSamples:content.availableSamples??[],width,height,editable:editableStatus(b.status),assets:assets.filter(Boolean),interiors:rows.filter(r=>r.format==="studio-pdf").flatMap(r=>{const s=snapshotOf(r.options);return s?[{id:r.id,title:s.plan.title,createdAt:r.createdAt,width:s.plan.width,height:s.plan.height,pageCount:s.plan.pages.length,purpose:s.plan.layout.purpose,pages:s.plan.pages.map((p,i)=>({number:i+1,kind:p.kind}))}]:[]})};
 }
 export async function saveCover(owner:string,id:string,revision:string,spec:CoverSpec){
