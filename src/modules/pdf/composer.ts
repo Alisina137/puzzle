@@ -17,8 +17,8 @@ import type {MazePayload,MazeAnswer} from "@/lib/engines/maze";
 export type SourceSlot={id:string;puzzleId:string;versionId:string;versionPuzzleId:string;number:number;data:unknown;answer:unknown;valid:boolean;type:string;qualityScore?:number};
 export type SourceBook={title:string;revision:string;count:number;status:string;rights:boolean;mix?:FrozenMix;slots:SourceSlot[]};
 export const digest=(v:unknown)=>createHash("sha256").update(JSON.stringify(v)).digest("hex");
-export function fontBytes(){
- const choices=[process.env.PUZZLE_PRINT_FONT,process.platform==="win32"?path.join(process.env.WINDIR||"C:\\Windows","Fonts","arial.ttf"):undefined,"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"].filter((p):p is string=>!!p);
+export function fontBytes(explicit?:string){
+ const configured=explicit??process.env.PUZZLE_PRINT_FONT;const choices=[configured,process.platform==="win32"?path.join(process.env.WINDIR||"C:\\Windows","Fonts","arial.ttf"):undefined,"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"].filter((p):p is string=>!!p);
  for(const f of choices){try{
   const bytes=fs.readFileSync(f);
   if(bytes.length>10000000||bytes.length<12||bytes.readUInt32BE(0)!==0x00010000)throw Error("Invalid TTF");
@@ -26,7 +26,7 @@ export function fontBytes(){
   for(let i=0;i<bytes.readUInt16BE(4);i++){const o=12+i*16;if(o+16>bytes.length)break;if(bytes.toString("ascii",o,o+4)==="OS/2"){const start=bytes.readUInt32BE(o+8),length=bytes.readUInt32BE(o+12);if(start+length>bytes.length||length<10)break;const flags=bytes.readUInt16BE(start+8);permitted=!(flags&(0x0002|0x0100|0x0200));break;}}
   if(!permitted)throw Error("Font does not permit this embedding mode");
   return bytes;
- }catch{if(process.env.PUZZLE_PRINT_FONT)throw Error("Configured font is not an eligible embeddable TTF");}}
+ }catch{if(configured)throw Error("Configured font is not an eligible embeddable TTF");}}
  throw Error("No approved local print font found. Configure PUZZLE_PRINT_FONT with a licensed embeddable TTF.");
 }
 type Grid={grid:string[][];words:string[];engine?:string;displayWords?:{display:string}[];settings?:{caseStyle?:string}};

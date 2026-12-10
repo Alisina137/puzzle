@@ -3,8 +3,9 @@ import {readableColors,audienceLabel,puzzleNames,type CoverFacts,type Design} fr
 import type {RenderBlock,LayoutPlan} from "@/lib/composer-contract";
 import {drawPuzzleBlock,fontBytes} from "./composer";
 import PDFDocument from "pdfkit";
+import {coverFont} from "./cover-fonts";
 export type CoverVisual={block:RenderBlock;layout:LayoutPlan;type:string};
-export type CoverContent={facts:CoverFacts;visuals:CoverVisual[]};
+export type CoverContent={facts:CoverFacts;visuals:CoverVisual[];artwork?:{png:Buffer;width:number;height:number;id:string}};
 type Region={x:number;y:number;w:number;h:number};
 type Line={text:string;x:number;y:number;width:number;size:number;align:"left"|"center";font:"sans"|"serif"|"bold";height:number};
 function themeArt(doc:PDFKit.PDFDocument,theme:string,x:number,y:number,w:number,h:number,accent:string,bg:string,fg:string,playful:boolean){
@@ -18,8 +19,7 @@ function themeArt(doc:PDFKit.PDFDocument,theme:string,x:number,y:number,w:number
  doc.restore();
 }
 function fontFor(doc:PDFKit.PDFDocument,font:Line["font"],bytes:Buffer){
- // Use the approved embeddable print font for all glyphs. Weight and spacing vary by family.
- doc.font(bytes);return doc;
+ doc.font(font==="sans"?bytes:coverFont(font));return doc;
 }
 function badge(doc:PDFKit.PDFDocument,text:string,kind:Design["badge"],r:Region,fg:string,accent:string,font:Buffer){
  if(!text||kind==="hidden")return;doc.save();const {x,y,w,h}=r;const cx=x+w/2,cy=y+h/2;doc.fillColor(accent).strokeColor(fg);
@@ -47,7 +47,7 @@ export function smartPlan(spec:CoverSpec,width:number,height:number,content:Cove
  add([d.series,d.showAudience?audienceLabel(f.audience):"",d.showDifficulty?f.difficulty:""].filter(Boolean).join(" · ").toUpperCase(),region({x:safe,y:.06,w:.85,h:.05}),Math.min(15,w*.035),9,"sans",align);
  add(spec.title,titleRegion,Math.min(spec.titleSize,w*.14),22,d.font,align);
  const titleEnd=lines.at(-1)!.y+lines.at(-1)!.height;const subtitleY=Math.max(titleEnd+8,oy+h*.335);if(spec.subtitle)add(spec.subtitle,{x:titleRegion.x,y:subtitleY,w:titleRegion.w,h:visualRegion.y-subtitleY-8},spec.subtitleSize,10,"sans",align);
- if(titleEnd>visualRegion.y-6)throw Error("Cover title overlaps the puzzle area.");
+ if(titleEnd>visualRegion.y-6||visualRegion.y+visualRegion.h>oy+h*.85+1)throw Error("Cover title, visual or footer areas overlap; adjust reference regions.");
  const facts=[d.showFeatures&&f.solutions?"Solutions included":"",d.showFeatures&&f.largePrint?"Large print":"",spec.author].filter(Boolean).join(" · ");
  add(facts,region({x:safe,y:.92,w:.85,h:.045}),Math.min(spec.authorSize,14),8,"sans",align);
  if(wrap){const back={x:wrap.backX+w*safe,y:oy+h*.13,w:w*.85,h:wrap.barcode.y-(oy+h*.13)-20};const desc=[spec.blurb,f.verified?String(f.count)+" "+(puzzleNames[f.type]??"puzzle")+" puzzles":"",f.specification,f.solutions?"Solutions included":"",f.largePrint?"Large print":""].filter(Boolean).join("\n\n");add(desc,back,16,11,"sans","left");if(spec.spineText){fontFor(doc,"sans",font).fontSize(9);if(!wrap.spineTextAllowed||doc.widthOfString(spec.title)>h-72||doc.currentLineHeight(true)>wrap.spine-9)throw Error("Spine text exceeds safe area");}}
@@ -63,8 +63,8 @@ export async function renderSmartCover(spec:CoverSpec,width:number,height:number
  else if(d.family==="elite-challenge"||d.family==="contemporary-graphic"){doc.rect(x+w*.075,y+h*.105,w*.85,3).fill(p.colors.accent);}
  else if(d.family==="thematic-editorial"||d.family==="high-readability")doc.rect(x+w*.075,y+h*.105,w*.85,.8).fill(p.colors.accent);
  const artShare=d.composition==="theme"?Math.max(.32,d.density):d.composition==="integrated"?Math.min(.45,d.density):d.density*.34;
- const artW=spec.art==="none"?0:v.w*artShare;
- if(artW>8)themeArt(doc,f.theme,v.x+v.w-artW,v.y+v.h*.16,artW,v.h*.65,p.colors.accent,p.colors.bg,p.colors.fg,p.playful);
+ const artW=spec.art==="none"&&!content.artwork?0:v.w*artShare;
+ if(artW>8){if(content.artwork){const a=content.artwork,ah=v.h*.65,scale=Math.min(artW/a.width,ah/a.height);if(wrap&&72/scale<300)throw Error("Artwork resolution below 300 DPI at print size; select a larger image or reduce its size.");doc.image(a.png,v.x+v.w-artW,v.y+v.h*.16,{fit:[artW,ah],align:"center",valign:"center"});}else themeArt(doc,f.theme,v.x+v.w-artW,v.y+v.h*.16,artW,v.h*.65,p.colors.accent,p.colors.bg,p.colors.fg,p.playful);}
  const samples=content.visuals.slice(0,d.composition==="modular"?4:1),area={x:v.x,y:v.y,w:v.w-artW-4,h:v.h};
  if(samples.length){const cols=samples.length>1?2:1,rows=Math.ceil(samples.length/cols);for(let i=0;i<samples.length;i++){const sample=samples[i],b=sample.block,box={x:area.x+i%cols*area.w/cols,y:area.y+Math.floor(i/cols)*area.h/rows,w:area.w/cols-5,h:area.h/rows-5};const scale=Math.min(box.w/b.box.w,box.h/b.box.h),drawX=box.x+(box.w-b.box.w*scale)/2,drawY=box.y+(box.h-b.box.h*scale)/2;doc.save().roundedRect(box.x,box.y,box.w,box.h,5).fill("#ffffff");doc.rect(box.x,box.y,box.w,box.h).clip().translate(drawX-b.box.x*scale,drawY-b.box.y*scale).scale(scale);doc.font(font).fillColor("#17202a").strokeColor("#17202a").lineWidth(sample.layout.line);drawPuzzleBlock(doc,b,sample.layout);doc.restore();}}
  else if(artW===0)themeArt(doc,f.theme,v.x,v.y,v.w,v.h,p.colors.accent,p.colors.bg,p.colors.fg,p.playful);
