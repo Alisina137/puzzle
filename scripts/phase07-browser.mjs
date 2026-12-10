@@ -22,6 +22,7 @@ const shots=process.env.STUDIO_SCREENSHOTS;await mkdir(shots,{recursive:true});
 let worker;
 async function api(url,options={},status=200){const r=await context.request.fetch(origin+url,options);assert.equal(r.status(),status,url+" "+(r.ok()?"":(await r.text()).slice(0,400)));return r.json()}
 async function until(fn,message,limit=120000){const start=Date.now();while(Date.now()-start<limit){const found=await fn();if(found)return found;await sleep(250);}throw Error(message)}
+function acceptedSeed(base,slot,actual){assert.ok(Array.from({length:12},(_,attempt)=>subSeed(base,slot,attempt)).includes(actual),"Puzzle must use a bounded frozen seed");return actual;}
 try{
  for(const engine of ["crossword","secret-code"])await api("/api/generators/phase07/preview",{method:"POST",data:{engine,settings:engine==="crossword"?crosswordPreset("Easy"):secretCodePreset("Easy"),source:{type:"system",id:"animals"},seed:11}},401);
  const email="phase07-"+randomUUID()+"@example.test",password="Disposable-crossword-secret-code-password";
@@ -58,14 +59,14 @@ try{
   assert.equal(await page.getByLabel("Difficulty").inputValue(),"Easy");
   await page.screenshot({path:path.join(shots,"p07-"+engine+"-wizard.png"),fullPage:true});
   const frozenSeed=6001,engineConfig={type:engine,settings,source,seed:frozenSeed};
-  const input={title:label+" acceptance",theme:"animals",targetAudience:"Adults",difficultyLevel:"Easy",puzzleCount:3,productType:"book",layout:{pageSize:"A4",solutionPlacement:"back"},engine:engineConfig};
+  const input={title:label+" acceptance",theme:"animals",targetAudience:"Adults",difficultyLevel:"Easy",puzzleCount:10,productType:"book",layout:{pageSize:"A4",solutionPlacement:"back"},engine:engineConfig};
   const project=await api("/api/projects",{method:"POST",data:{key:randomUUID(),input}},201);
   await api("/api/books/"+project.id+"/generate",{method:"POST"});
   await until(async()=>{const b=await prisma.book.findUnique({where:{id:project.id}});if(b?.status==="failed")throw Error(label+" worker failed");return b?.status==="ready"?b:null},label+" worker timed out");
   const book=await prisma.book.findUniqueOrThrow({where:{id:project.id},include:{bookPuzzles:{include:{puzzle:true,puzzleVersion:true,solution:true},orderBy:{position:"asc"}}}});
-  assert.equal(book.bookPuzzles.length,3);
-  for(let i=0;i<3;i++){const slot=book.bookPuzzles[i];assert.equal(slot.puzzle.type,engine==="crossword"?"crossword":"secretcode");assert.deepEqual(validate(slot.puzzleVersion.data,slot.solution.data),[]);
-   const expected=engine==="crossword"?generateCrossword(settings,snapshot.entries,subSeed(frozenSeed,i,0)):generateSecretCode(settings,snapshot.entries,subSeed(frozenSeed,i,0));
+  assert.equal(book.bookPuzzles.length,10);
+  for(let i=0;i<10;i++){const slot=book.bookPuzzles[i];assert.equal(slot.puzzle.type,engine==="crossword"?"crossword":"secretcode");assert.deepEqual(validate(slot.puzzleVersion.data,slot.solution.data),[]);
+   const expected=engine==="crossword"?generateCrossword(settings,snapshot.entries,acceptedSeed(frozenSeed,i,slot.puzzleVersion.data.seed)):generateSecretCode(settings,snapshot.entries,acceptedSeed(frozenSeed,i,slot.puzzleVersion.data.seed));
    assert.deepEqual(slot.puzzleVersion.data,JSON.parse(JSON.stringify({...expected.data,_studioAnswer:expected.answer})));
   }
   await page.goto(origin+"/projects/"+project.id);
@@ -80,7 +81,7 @@ try{
   const updated=await api(url);
   await api("/api/books/"+project.id+"/puzzles/reorder",{method:"PATCH",data:{order:book.bookPuzzles.map(p=>p.id).reverse(),revision:updated.updatedAt}});
   const measured=await api(url+"/composer");assert.deepEqual(measured.plan.errors,[]);
-  assert.equal(measured.plan.pages.length,7);
+  assert.equal(measured.plan.pages.length,21);
   const key=engine==="crossword"?"crossword":"secretCode";
   assert.ok(measured.plan.pages.flatMap(p=>p.blocks).every(b=>b[key]),"Measured blocks omit "+key);
   const exported=await api("/api/exports/studio",{method:"POST",data:{bookId:project.id,revision:measured.plan.revision,token:measured.token,acknowledged:!!measured.plan.warnings.length,key:randomUUID()}},201);

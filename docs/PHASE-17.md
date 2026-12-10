@@ -12,3 +12,5 @@ Source of truth: approved PuzzleForge Studio Product Specification v1.0, P17/A17
 
 ## Known limitations
 Local Poppler required for raster preview. Reference matching approximate, original/licensed artwork and editorial review required; no marketplace certification. Caps remain 20 variants, 1000 puzzles and 20 files/96 MiB per bundle, plus existing per-file limits. Local filesystem backup separate from Neon. Owner Windows runtime and full visual review cannot be inferred from Linux CI. Evidence pending execution.
+
+Extended C09 coverage: previous three-puzzle single-engine browser fixtures expanded to ten with bounded frozen-seed verification; Word Search frozen book expanded to twenty. Added 30 accepted unique samples per supported standard preset (including every Sudoku size/level) and measured 10-puzzle A4, Letter and compatible print artifacts. Rejected attempts reported. Results pending CI; no guarantee about all seeds, all themes or unsupported settings.
