@@ -18,3 +18,6 @@ test("Persisted interior identity ignores JSONB key ordering, optional undefined
  assert.equal(sameInterior(stored,current),true);
  for(const changed of [{title:"Different title"},{width:432},{fontHash:"font-2"},{layout:{...current.layout,front:!current.layout.front}},{pages:[{...current.pages[0],blocks:[]}]},{answerPages:[current.pages[0]]},{answerRefs:[{...current.answerRefs[0],versionId:"v2"}]},{answerRefs:[{...current.answerRefs[0],digest:"answer-2"}]},{errors:["Invalid puzzle"]}])assert.equal(sameInterior(stored,{...current,...changed}),false);
 });
+
+import {previewArtifact} from "../src/modules/export/marketing-render.ts";
+test("Actual PDF preview remains available when local Poppler cannot render",async()=>{const spec={...defaultCover("Cover fallback"),design:choices(facts)[0]},pdf=await renderSmartCover(spec,432,648,{facts,visuals:[]});const out=await previewArtifact(pdf,async()=>{throw Error("simulated renderer missing");});assert.equal(out.previewPng,null);assert.deepEqual(Buffer.from(out.previewPdf,"base64"),pdf);assert.match(out.rendererWarning,/Poppler/);});
