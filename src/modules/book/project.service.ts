@@ -18,6 +18,12 @@ export async function createProject(owner:string,input:ProjectInput,key:string){
  const id="project-"+hash([owner,key]).slice(0,48),digest=hash(input);
  const existing=await prisma.book.findFirst({where:{id,userId:owner}});
  if(existing){if(studioMetadata(existing.generationSettings).createDigest!==digest)throw new ProjectConflict("Creation key already used for different settings");return existing;}
+ const data=await prepareProject(owner,input,id);
+ try{return await prisma.book.create({data});}
+ catch(error){if(!(error instanceof Prisma.PrismaClientKnownRequestError)||error.code!=="P2002")throw error;const book=await prisma.book.findFirst({where:{id,userId:owner}});if(!book||studioMetadata(book.generationSettings).createDigest!==digest)throw new ProjectConflict("Creation key already used");return book;}
+}
+export async function prepareProject(owner:string,input:ProjectInput,id:string):Promise<Prisma.BookUncheckedCreateInput>{
+ const digest=hash(input);
  const config=await ConfigTemplateService.getRecommendation(input.targetAudience,input.difficultyLevel);
  const snapshot=input.engine&&"source" in input.engine?await snapshotResource(owner,input.engine.source):null;
  const wordSettings=input.engine&&"source" in input.engine&&(input.engine.type==="word-search"||input.engine.type===undefined)?input.engine.settings:null;
@@ -36,8 +42,7 @@ export async function createProject(owner:string,input:ProjectInput,key:string){
  }
  const engine=mixed??singleEngine;
  const settings=mergeStudio(config??{}, {createDigest:digest,productType:input.productType,layout:input.layout,revision:0,...(input.composer?{composer:input.composer}:{}),...(engine?{engine,rightsApproved:snapshot?.approved??true}:{})});
- try{return await prisma.book.create({data:{id,userId:owner,title:input.title,theme:snapshot?.name.slice(0,100)||input.theme,puzzleCount:input.puzzleCount,targetAudience:input.targetAudience,difficultyLevel:input.difficultyLevel,status:"draft",generationSettings:json(settings)}});}
- catch(error){if(!(error instanceof Prisma.PrismaClientKnownRequestError)||error.code!=="P2002")throw error;const book=await prisma.book.findFirst({where:{id,userId:owner}});if(!book||studioMetadata(book.generationSettings).createDigest!==digest)throw new ProjectConflict("Creation key already used");return book;}
+ return {id,userId:owner,title:input.title,theme:snapshot?.name.slice(0,100)||input.theme,puzzleCount:input.puzzleCount,targetAudience:input.targetAudience,difficultyLevel:input.difficultyLevel,status:"draft",generationSettings:json(settings)};
 }
 export async function mutateProject(owner:string,id:string,input:{action:"save"|"archive"|"restore"|"duplicate"|"delete";revision:string;title?:string;layout?:ProjectLayout;confirmation?:string;key?:string}){
  if(!await prisma.book.findFirst({where:{id,userId:owner},select:{id:true}}))throw new ProjectMissing("Project unavailable");
@@ -48,7 +53,7 @@ export async function mutateProject(owner:string,id:string,input:{action:"save"|
   if(active||["pending","generating","cancel-requested","exporting"].includes(b.status))throw new ProjectConflict("Wait for active work to finish");
   if(input.action==="archive"){if(b.status==="archived")return b;return tx.book.update({where:{id},data:{status:"archived",generationSettings:json(mergeStudio(b.generationSettings,{previousStatus:b.status}))}});}
   if(input.action==="restore"){if(b.status!=="archived")throw new ProjectConflict("Project is not archived");const prior=studioMetadata(b.generationSettings).previousStatus;return tx.book.update({where:{id},data:{status:typeof prior==="string"&&["draft","ready","exported","failed","canceled"].includes(prior)?prior:"failed"}});}
-  if(input.action==="delete"){if(b.status!=="archived"||input.confirmation!==b.title)throw new ProjectConflict("Archive the project and type its exact title");if(await tx.export.count({where:{bookId:id}}))throw new ProjectConflict("This project has export history. Keep it archived to preserve its files.");await tx.book.delete({where:{id}});return {id,deleted:true};}
+  if(input.action==="delete"){if(b.status!=="archived"||input.confirmation!==b.title)throw new ProjectConflict("Archive the project and type its exact title");if(await tx.productionChild.findUnique({where:{bookId:id}}))throw new ProjectConflict("This project belongs to production history. Keep it archived.");if(await tx.export.count({where:{bookId:id}}))throw new ProjectConflict("This project has export history. Keep it archived to preserve its files.");await tx.book.delete({where:{id}});return {id,deleted:true};}
   if(input.action==="duplicate"){const duplicateId="project-"+hash([owner,id,input.key??randomUUID()]).slice(0,48);const prior=await tx.book.findFirst({where:{id:duplicateId,userId:owner}});if(prior)return prior;const copy=await tx.book.create({data:{id:duplicateId,userId:owner,title:b.title.slice(0,113)+" (copy)",theme:b.theme,puzzleCount:b.puzzleCount,status:"draft",targetAudience:b.targetAudience,difficultyLevel:b.difficultyLevel,generationSettings:json(mergeStudio(b.generationSettings,{createDigest:null,previousStatus:null,revision:0}))}});
    const source=await tx.bookPuzzle.findMany({where:{bookId:id},include:{puzzle:true,puzzleVersion:true,solution:true},orderBy:{position:"asc"}});
    if(source.some(p=>p.puzzleId!==p.puzzleVersion.puzzleId||!p.solution||p.solution.isValid===false||validatePuzzleContent(p.puzzleVersion.data,p.solution.data).length))throw new ProjectConflict("Repair invalid solutions before duplicating");

@@ -21,15 +21,15 @@ export async function rasterPage(pdf:Buffer,page:number,longEdge:number,format:"
  }finally{await rm(dir,{recursive:true,force:true});}
 }
 function crc32(b:Buffer){let c=0xffffffff;for(const v of b){c^=v;for(let k=0;k<8;k++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^0xffffffff)>>>0;}
-export function zipFiles(files:{name:string;buffer:Buffer}[]){
- if(!files.length||files.length>12||new Set(files.map(f=>f.name)).size!==files.length)throw Error("Invalid ZIP entries");
+export function zipFiles(files:{name:string;buffer:Buffer}[],maxEntries=12){
+ if(!files.length||files.length>Math.min(maxEntries,22)||new Set(files.map(f=>f.name)).size!==files.length)throw Error("Invalid ZIP entries");
  const local:Buffer[]=[],central:Buffer[]=[];let offset=0;
  for(const f of files){if(!/^[a-z0-9][a-z0-9.-]{0,100}$/.test(f.name)||f.name.includes("..")||f.buffer.length>24*1024*1024)throw Error("Unsafe ZIP entry");const n=Buffer.from(f.name),crc=crc32(f.buffer),l=Buffer.alloc(30),c=Buffer.alloc(46);
  l.writeUInt32LE(0x04034b50);l.writeUInt16LE(20,4);l.writeUInt16LE(33,12);l.writeUInt32LE(crc,14);l.writeUInt32LE(f.buffer.length,18);l.writeUInt32LE(f.buffer.length,22);l.writeUInt16LE(n.length,26);
  c.writeUInt32LE(0x02014b50);c.writeUInt16LE(20,4);c.writeUInt16LE(20,6);c.writeUInt16LE(33,14);c.writeUInt32LE(crc,16);c.writeUInt32LE(f.buffer.length,20);c.writeUInt32LE(f.buffer.length,24);c.writeUInt16LE(n.length,28);c.writeUInt32LE(offset,42);
  local.push(l,n,f.buffer);central.push(c,n);offset+=l.length+n.length+f.buffer.length;
  }
- if(offset>96*1024*1024)throw Error("Marketing ZIP too large");const cd=Buffer.concat(central),end=Buffer.alloc(22);end.writeUInt32LE(0x06054b50);end.writeUInt16LE(files.length,8);end.writeUInt16LE(files.length,10);end.writeUInt32LE(cd.length,12);end.writeUInt32LE(offset,16);return Buffer.concat([...local,cd,end]);
+ if(offset>96*1024*1024)throw Error("ZIP too large");const cd=Buffer.concat(central),end=Buffer.alloc(22);end.writeUInt32LE(0x06054b50);end.writeUInt16LE(files.length,8);end.writeUInt16LE(files.length,10);end.writeUInt32LE(cd.length,12);end.writeUInt32LE(offset,16);return Buffer.concat([...local,cd,end]);
 }
 
 export async function watermarkSample(png:Buffer,longEdge:number,format:"png"|"jpeg"="png"){
