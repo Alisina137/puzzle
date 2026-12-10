@@ -1,3 +1,4 @@
+import {inflateSync} from "node:zlib";
 import PDFDocument from "pdfkit";
 import {fontBytes} from "@/modules/pdf/composer";
 import {execFile} from "node:child_process";
@@ -32,4 +33,20 @@ export function zipFiles(files:{name:string;buffer:Buffer}[]){
 export async function watermarkSample(png:Buffer,longEdge:number){
  const d=pngSize(png),scale=72/150,w=d.width*scale,h=d.height*scale,doc=new PDFDocument({autoFirstPage:false,margin:0}),chunks:Buffer[]=[];const complete=new Promise<Buffer>((resolve,reject)=>{doc.on("data",c=>chunks.push(c));doc.on("end",()=>resolve(Buffer.concat(chunks)));doc.on("error",reject)});
  doc.addPage({size:[w,h],margin:0});doc.image(png,0,0,{width:w,height:h});doc.save().translate(w/2,h/2).rotate(-30).font(fontBytes()).fontSize(Math.min(w,h)*.14).fillColor("#555555").opacity(.23);const text="SAMPLE";doc.text(text,-doc.widthOfString(text)/2,-doc.currentLineHeight()/2,{lineBreak:false});doc.restore();doc.end();return rasterPage(await complete,1,longEdge);
+}
+
+export function validateNormalizedPng(png:Buffer){
+ const d=pngSize(png);if(png.length>650000||d.width*d.height>5760000)throw Error("Unsafe PNG dimensions");
+ let pos=8,ended=false,header=false;const chunks:Buffer[]=[];let channels=0;
+ while(pos+12<=png.length){const n=png.readUInt32BE(pos),end=pos+12+n;if(n>650000||end>png.length)throw Error("Invalid PNG chunk");
+ const type=png.toString("ascii",pos+4,pos+8),data=png.subarray(pos+8,pos+8+n);
+ if(crc32(png.subarray(pos+4,pos+8+n))!==png.readUInt32BE(pos+8+n))throw Error("PNG checksum failed");
+ if(type==="IHDR"){if(header||pos!==8||n!==13||data[8]!==8||![2,6].includes(data[9])||data[10]||data[11]||data[12])throw Error("Only non-interlaced RGB/RGBA 8-bit PNG is supported");channels=data[9]===6?4:3;header=true;}
+ else if(type==="IDAT"){if(!header||ended)throw Error("Invalid image data");chunks.push(data);}
+ else if(type==="IEND"){if(n||end!==png.length)throw Error("Invalid PNG end");ended=true;break;}
+ else if(type[0]===type[0].toUpperCase())throw Error("Unsupported critical PNG chunk");
+ pos=end;
+ }
+ if(!header||!ended||!chunks.length)throw Error("Incomplete PNG");
+ const row=d.width*channels+1,size=row*d.height;const raw=inflateSync(Buffer.concat(chunks),{maxOutputLength:size});if(raw.length!==size)throw Error("Invalid PNG row data");for(let i=0;i<raw.length;i+=row)if(raw[i]>4)throw Error("Invalid PNG row filter");return d;
 }

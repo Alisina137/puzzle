@@ -1,0 +1,7 @@
+import {prisma} from "@/lib/prisma";import {z} from "zod";import {designSchema} from "@/lib/smart-cover";import {readArtwork} from "./cover-artwork.service";import {ResourceError} from "./resource.service";
+const prefix="studio-cover-series-v1:";
+const schema=z.object({name:z.string().trim().min(1).max(70),design:designSchema}).strict();
+function decode(s:string|null){if(!s?.startsWith(prefix))return null;try{const p=schema.safeParse(JSON.parse(s.slice(prefix.length)));return p.success?p.data:null;}catch{return null;}}
+export async function listSeries(owner:string){const rows=await prisma.customWordList.findMany({where:{userId:owner,isPublic:false,description:{startsWith:prefix}},orderBy:{createdAt:"desc"},take:100});return rows.flatMap(r=>{const d=decode(r.description);return d?[{id:r.id,...d}]:[]});}
+export async function saveSeries(owner:string,input:unknown){const p=schema.safeParse(input);if(!p.success)throw new ResourceError("Invalid series recipe");if(p.data.design.artworkId)await readArtwork(owner,p.data.design.artworkId);const d={...p.data,design:{...p.data.design,series:p.data.name}};
+ return prisma.$transaction(async tx=>{await tx.$queryRaw`SELECT id FROM users WHERE id=${owner} FOR UPDATE`;if(await tx.customWordList.count({where:{userId:owner,description:{startsWith:prefix}}})>=100)throw new ResourceError("Series library limit reached");const r=await tx.customWordList.create({data:{userId:owner,name:d.name,description:prefix+JSON.stringify(d),words:[],isPublic:false}});return {id:r.id,...d};});}
