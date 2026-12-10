@@ -9,7 +9,7 @@ import path from "node:path";
 import {createHash} from "node:crypto";
 const exec=promisify(execFile);
 export const sha=(b:Buffer)=>createHash("sha256").update(b).digest("hex");
-export function pngSize(b:Buffer){if(b.length<33||!b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))||b.toString("ascii",12,16)!=="IHDR")throw Error("Invalid PNG");const width=b.readUInt32BE(16),height=b.readUInt32BE(20);if(!width||!height||width>2400||height>2400)throw Error("Unexpected PNG dimensions");return {width,height};}
+export function pngSize(b:Buffer,maxEdge=2400){if(b.length<33||!b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))||b.toString("ascii",12,16)!=="IHDR")throw Error("Invalid PNG");const width=b.readUInt32BE(16),height=b.readUInt32BE(20);if(!width||!height||width>maxEdge||height>maxEdge)throw Error("Unexpected PNG dimensions");return {width,height};}
 export async function rasterPage(pdf:Buffer,page:number,longEdge:number){
  if(![1200,1800,2400].includes(longEdge)||!Number.isInteger(page)||page<1||page>800||pdf.length>64*1024*1024)throw Error("Invalid raster request");
  const dir=await mkdtemp(path.join(tmpdir(),"puzzle-cover-"));
@@ -36,7 +36,7 @@ export async function watermarkSample(png:Buffer,longEdge:number){
 }
 
 export function validateNormalizedPng(png:Buffer){
- const d=pngSize(png);if(png.length>650000||d.width*d.height>5760000)throw Error("Unsafe PNG dimensions");
+ const d=pngSize(png,4000);if(png.length>650000||d.width*d.height>12000000)throw Error("Unsafe PNG dimensions");
  let pos=8,ended=false,header=false;const chunks:Buffer[]=[];let channels=0;
  while(pos+12<=png.length){const n=png.readUInt32BE(pos),end=pos+12+n;if(n>650000||end>png.length)throw Error("Invalid PNG chunk");
  const type=png.toString("ascii",pos+4,pos+8),data=png.subarray(pos+8,pos+8+n);

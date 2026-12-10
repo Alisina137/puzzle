@@ -13,5 +13,8 @@ export function analyzeReferencePixels(rgba:Uint8ClampedArray,width:number,heigh
  const rgb=[1,3,5].map(i=>parseInt(bg.slice(i,i+2),16)),rows:number[]=[];
  for(let y=0;y<height;y++){let count=0;for(let x=0;x<width;x++){const i=(y*width+x)*4;if(rgba[i+3]>200&&Math.abs(rgba[i]-rgb[0])+Math.abs(rgba[i+1]-rgb[1])+Math.abs(rgba[i+2]-rgb[2])>100)count++;}rows.push(count/width);}
  let best=.16,score=-1;for(let i=Math.floor(height*.10);i<Math.floor(height*.30);i++){const avg=rows.slice(i,Math.min(height,i+Math.floor(height*.13))).reduce((a,b)=>a+b,0);if(avg>score){score=avg;best=i/height;}}
- return referenceSchema.parse({match:"balanced",colors:{bg,fg,accent},title:{x:.075,y:Math.max(.12,Math.min(.24,best)),w:.85,h:.19},visual:{x:.12,y:.49,w:.76,h:.32},align:"center",preserve:["layout","colors","typography"],sourceName:name.slice(0,120)});
+ const y=Math.max(.12,Math.min(.24,best)),titleRows=rows.slice(Math.floor(y*height),Math.floor((y+.16)*height));const darkDensity=titleRows.reduce((a,b)=>a+b,0)/Math.max(1,titleRows.length);
+ let sx=0,weight=0;for(let yy=Math.floor(y*height);yy<Math.floor((y+.16)*height);yy++)for(let x=0;x<width;x++){const i=(yy*width+x)*4;if(rgba[i+3]>200&&Math.abs(rgba[i]-rgb[0])+Math.abs(rgba[i+1]-rgb[1])+Math.abs(rgba[i+2]-rgb[2])>100){sx+=x;weight++;}}
+ const align=weight&&sx/weight<width*.40?"left":"center";
+ return referenceSchema.parse({match:"balanced",colors:{bg,fg,accent},title:{x:.075,y,w:.85,h:.19},visual:{x:.12,y:.49,w:.76,h:.32},subtitle:{x:.075,y:.36,w:.85,h:.10},header:{x:.075,y:.06,w:.85,h:.05},footer:{x:.075,y:.92,w:.85,h:.04},count:{x:.075,y:.85,w:.37,h:.06},specification:{x:.555,y:.85,w:.37,h:.06},back:{x:.075,y:.13,w:.85,h:.58},font:darkDensity>.4?"bold":"sans",align,preserve:["layout","colors","typography"],sourceName:name.slice(0,120)});
 }
