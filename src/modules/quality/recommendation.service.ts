@@ -1,4 +1,4 @@
-import {createHash} from "node:crypto";
+import {recommendationId as issueId} from "@/lib/quality-recommendation";
 import {studioMetadata} from "@/lib/project-contract";
 import { prisma } from "@/lib/prisma";
 import { QualityReportService } from "./quality-report.service";
@@ -73,7 +73,7 @@ export class RecommendationService {
         metadata?: any
       ) => {
         recommendations.push({
-          id: "rec-"+createHash("sha256").update(JSON.stringify([bookId,book.updatedAt.toISOString(),type,severity,title,puzzleId??null,metadata??null])).digest("hex").slice(0,32),
+          id: issueId({bookId,revision:book.updatedAt.toISOString(),type,severity,title,puzzleId,metadata}),
           type,
           severity,
           title,
@@ -335,13 +335,13 @@ export class RecommendationService {
       }
 
       const criticalRecommendations = result.recommendations.filter(
-        (r) => r.severity === "critical"
+        (r) => r.severity === "critical" && r.type==="regenerate" && !!r.puzzleId
       );
 
       if (criticalRecommendations.length === 0) {
         return {
           success: true,
-          message: "No critical issues to fix",
+          message: "No automatically repairable critical issues; review any remaining recommendations manually.",
           applied: 0,
         };
       }
@@ -349,10 +349,9 @@ export class RecommendationService {
       // Apply all critical fixes
       let appliedCount = 0;
       for (const rec of criticalRecommendations) {
-        const result = await this.applyFix(bookId, rec.id, rec.puzzleId);
-        if (result.success) {
-          appliedCount++;
-        }
+        const fresh=await this.getRecommendations(bookId);
+        const match=fresh?.recommendations.find(x=>x.puzzleId===rec.puzzleId&&x.type==="regenerate"&&x.severity==="critical");
+        if(match&&(await this.applyFix(bookId,match.id,match.puzzleId)).success)appliedCount++;
       }
 
       return {

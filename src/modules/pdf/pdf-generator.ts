@@ -94,6 +94,8 @@ export class PDFGenerator {
     }));
 
     if (!book) throw new ExportIntegrityError("Book not found");
+    const recipe=studioMetadata(book.generationSettings).engine as {type?:string}|undefined;
+    if((recipe?.type&&recipe.type!=="word-search")||book.bookPuzzles.some(p=>p.puzzle.type!=="wordsearch"))throw new ExportIntegrityError("Use the measured page composer for this puzzle type or mixed book.");
     if(studioMetadata(book.generationSettings).rightsApproved===false)throw new ExportIntegrityError("Resource rights review required before export");
     if (book.status !== 'ready' && book.status !== 'exported') throw new ExportIntegrityError('Book is not ready for export');
     if (!isCompleteBook(book.puzzleCount,book.bookPuzzles.length,0)) throw new ExportIntegrityError('Puzzle count mismatch: expected '+book.puzzleCount+', found '+book.bookPuzzles.length+'. Review the book before exporting.');
