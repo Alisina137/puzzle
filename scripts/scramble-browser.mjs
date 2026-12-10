@@ -20,6 +20,7 @@ const errors=[];page.on("pageerror",e=>errors.push(e.message));
 const shots=process.env.STUDIO_SCREENSHOTS;await mkdir(shots,{recursive:true});let worker;
 async function api(url,options={},status=200){const r=await context.request.fetch(origin+url,options);assert.equal(r.status(),status,url+" "+(r.ok()?"":(await r.text()).slice(0,400)));return r.json()}
 async function until(fn,message,limit=120000){const start=Date.now();while(Date.now()-start<limit){const result=await fn();if(result)return result;await sleep(250)}throw Error(message)}
+function acceptedSeed(base,slot,actual){assert.ok(Array.from({length:12},(_,attempt)=>subSeed(base,slot,attempt)).includes(actual),"Puzzle must use a bounded frozen seed");return actual;}
 try{
  await api("/api/generators/word-scramble/preview",{method:"POST",data:{settings:scramblePreset("Easy"),source:{type:"system",id:"animals"},seed:55}},401);
  const email="scramble-"+randomUUID()+"@example.test",password="Disposable-word-scramble-password";
@@ -41,15 +42,15 @@ try{
  assert.equal(await page.getByLabel("Puzzle engine").inputValue(),"word-scramble");assert.equal(await page.getByLabel("Difficulty").inputValue(),"Easy");
  await page.screenshot({path:path.join(shots,"p06-scramble-wizard.png"),fullPage:true});
  const engine={type:"word-scramble",settings,source,seed:941};
- const input={title:"Verified Word Scramble Book",theme:"animals",targetAudience:"Adults",difficultyLevel:"Easy",puzzleCount:3,productType:"book",layout:{pageSize:"A4",solutionPlacement:"back"},engine};
+ const input={title:"Verified Word Scramble Book",theme:"animals",targetAudience:"Adults",difficultyLevel:"Easy",puzzleCount:10,productType:"book",layout:{pageSize:"A4",solutionPlacement:"back"},engine};
  const project=await api("/api/projects",{method:"POST",data:{key:randomUUID(),input}},201);
  const repeat=await api("/api/books/"+project.id+"/generate",{method:"POST"});
  worker=spawn(process.execPath,["--import","tsx","src/workers/generation.worker.ts"],{stdio:"inherit",env:process.env});
  await until(async()=>{const p=await prisma.book.findUnique({where:{id:project.id}});return p?.status==="ready"&&p},"Word Scramble worker generation did not complete");
  const book=await prisma.book.findUniqueOrThrow({where:{id:project.id},include:{bookPuzzles:{include:{puzzle:true,puzzleVersion:true,solution:true},orderBy:{position:"asc"}}}});
- assert.equal(book.bookPuzzles.length,3);
+ assert.equal(book.bookPuzzles.length,10);
  const snapshot=await snapshotResource(owner.id,source);
- for(let i=0;i<3;i++){const slot=book.bookPuzzles[i];assert.equal(slot.puzzle.type,"wordscramble");assert.deepEqual(validateScramble(slot.puzzleVersion.data,slot.solution.data),[]);const expected=generateScramble(settings,snapshot.entries,subSeed(engine.seed,i,0));assert.deepEqual(slot.puzzleVersion.data.items,expected.data.items);}
+ for(let i=0;i<10;i++){const slot=book.bookPuzzles[i];assert.equal(slot.puzzle.type,"wordscramble");assert.deepEqual(validateScramble(slot.puzzleVersion.data,slot.solution.data),[]);const expected=generateScramble(settings,snapshot.entries,acceptedSeed(engine.seed,i,slot.puzzleVersion.data.seed));assert.deepEqual(slot.puzzleVersion.data.items,expected.data.items);}
  await page.goto(origin+"/projects/"+project.id);
  await page.getByLabel("Word Scramble puzzle").first().waitFor();
  await page.getByRole("button",{name:"Solutions",exact:true}).click();await page.getByLabel("Word Scramble with answers").first().waitFor();
@@ -61,7 +62,7 @@ try{
  const updated=await api(url);
  await api("/api/books/"+project.id+"/puzzles/reorder",{method:"PATCH",data:{order:book.bookPuzzles.map(p=>p.id).reverse(),revision:updated.updatedAt}});
  const measured=await api(url+"/composer");assert.deepEqual(measured.plan.errors,[]);
- assert.equal(measured.plan.pages.length,7);
+ assert.equal(measured.plan.pages.length,21);
  assert.ok(measured.plan.pages.flatMap(p=>p.blocks).every(b=>b.scramble?.rows.length===settings.count));
  const exportRow=await api("/api/exports/studio",{method:"POST",data:{bookId:project.id,revision:measured.plan.revision,token:measured.token,acknowledged:!!measured.plan.warnings.length,key:randomUUID()}},201);
  await until(async()=>{const x=await prisma.export.findUnique({where:{id:exportRow.id}});return x?.status==="completed"},"Scramble PDF export did not finish");

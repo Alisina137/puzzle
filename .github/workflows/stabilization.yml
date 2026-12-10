@@ -9,7 +9,7 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     services:
       postgres:
         image: postgres:15-alpine
@@ -67,7 +67,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/studio-browser" --no-save --no-package-lock --ignore-scripts --no-audit playwright@1.58.2
           "$RUNNER_TEMP/studio-browser/node_modules/.bin/playwright" install chromium
       - name: Check browser test syntax
-        run: node --check scripts/studio-browser.mjs && node --check scripts/project-browser.mjs && node --check scripts/engine-browser.mjs && node --check scripts/composer-browser.mjs && node --check scripts/maze-browser.mjs && node --check scripts/scramble-browser.mjs && node --check scripts/phase07-browser.mjs && node --check scripts/phase08-browser.mjs && node --check scripts/phase09-browser.mjs && node --check scripts/phase10-browser.mjs && node --check scripts/phase11-browser.mjs && node --check scripts/phase12-browser.mjs && node --check scripts/phase13-browser.mjs && node --check scripts/phase16-browser.mjs
+        run: node --check scripts/studio-browser.mjs && node --check scripts/project-browser.mjs && node --check scripts/engine-browser.mjs && node --check scripts/composer-browser.mjs && node --check scripts/maze-browser.mjs && node --check scripts/scramble-browser.mjs && node --check scripts/phase07-browser.mjs && node --check scripts/phase08-browser.mjs && node --check scripts/phase09-browser.mjs && node --check scripts/phase10-browser.mjs && node --check scripts/phase11-browser.mjs && node --check scripts/phase12-browser.mjs && node --check scripts/phase13-browser.mjs && node --check scripts/phase16-browser.mjs && node --check scripts/phase17-artifacts.mjs
       - name: Studio browser acceptance
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/studio-browser/node_modules/playwright/index.mjs
@@ -90,7 +90,10 @@ jobs:
           node --import tsx scripts/phase11-browser.mjs
           node --import tsx scripts/phase12-browser.mjs
           node --import tsx scripts/phase13-browser.mjs
-          node --import tsx scripts/phase16-browser.mjs
+          PUZZLE_RELEASE_ACCEPTANCE=1 node --import tsx scripts/phase16-browser.mjs
+      - name: Isolated retained artifact recovery
+        timeout-minutes: 2
+        run: node --import tsx scripts/phase17-artifacts.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

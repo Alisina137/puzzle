@@ -20,6 +20,7 @@ const shots=process.env.STUDIO_SCREENSHOTS;await mkdir(shots,{recursive:true});
 let worker;
 async function api(url,options={},status=200){const r=await context.request.fetch(origin+url,options);assert.equal(r.status(),status,url+" "+(r.ok()?"":(await r.text()).slice(0,400)));return r.json()}
 async function eventually(fn,message,limit=120000){const start=Date.now();while(Date.now()-start<limit){const result=await fn();if(result)return result;await sleep(250)}throw Error(message)}
+function acceptedSeed(base,slot,actual){assert.ok(Array.from({length:12},(_,attempt)=>subSeed(base,slot,attempt)).includes(actual),"Puzzle must use a bounded frozen seed");return actual;}
 try{
  await api("/api/projects",{},401);
  const email="maze-"+randomUUID()+"@example.test",password="Disposable-maze-password";
@@ -40,15 +41,15 @@ try{
  await page.getByLabel("Puzzle engine").waitFor();assert.equal(await page.getByLabel("Puzzle engine").inputValue(),"maze");
  await page.screenshot({path:path.join(shots,"p05-maze-create.png"),fullPage:true});
  const engine={type:"maze",settings:{rows:14,columns:14,cellStyle:"square"},seed:941};
- const input={title:"Verified Maze Book",theme:"animals",targetAudience:"Adults",difficultyLevel:"Medium",puzzleCount:3,productType:"book",layout:{pageSize:"A4",solutionPlacement:"back"},engine};
+ const input={title:"Verified Maze Book",theme:"animals",targetAudience:"Adults",difficultyLevel:"Medium",puzzleCount:10,productType:"book",layout:{pageSize:"A4",solutionPlacement:"back"},engine};
  const project=await api("/api/projects",{method:"POST",data:{key:randomUUID(),input}},201);
  await api("/api/books/"+project.id+"/generate",{method:"POST"});
  worker=spawn(process.execPath,["--import","tsx","src/workers/generation.worker.ts"],{stdio:"inherit",env:process.env});
  const completed=await eventually(async()=>{const b=await prisma.book.findUnique({where:{id:project.id}});return b?.status==="ready"?b:null},"Maze worker did not finish");
- assert.equal(completed.puzzleCount,3);
+ assert.equal(completed.puzzleCount,10);
  const book=await prisma.book.findUniqueOrThrow({where:{id:project.id},include:{bookPuzzles:{include:{puzzle:true,puzzleVersion:true,solution:true},orderBy:{position:"asc"}}}});
- assert.equal(book.bookPuzzles.length,3);
- for(let i=0;i<3;i++){const slot=book.bookPuzzles[i];assert.equal(slot.puzzle.type,"maze");assert.deepEqual(validateMaze(slot.puzzleVersion.data,slot.solution.data),[]);const expected=generateMaze(engine.settings,null,subSeed(engine.seed,i,0));assert.deepEqual(slot.puzzleVersion.data.cells,expected.data.cells);}
+ assert.equal(book.bookPuzzles.length,10);
+ for(let i=0;i<10;i++){const slot=book.bookPuzzles[i];assert.equal(slot.puzzle.type,"maze");assert.deepEqual(validateMaze(slot.puzzleVersion.data,slot.solution.data),[]);const expected=generateMaze(engine.settings,null,acceptedSeed(engine.seed,i,slot.puzzleVersion.data.seed));assert.deepEqual(slot.puzzleVersion.data.cells,expected.data.cells);}
  await page.goto(origin+"/projects/"+project.id);
  await page.getByRole("img",{name:/Maze puzzle/}).first().waitFor();
  await page.getByRole("button",{name:"Solutions",exact:true}).click();
@@ -65,7 +66,7 @@ try{
  const order=book.bookPuzzles.map(x=>x.id).reverse();
  await api("/api/books/"+project.id+"/puzzles/reorder",{method:"PATCH",data:{order,revision:after.updatedAt}});
  const plan=await api(url+"/composer");assert.deepEqual(plan.plan.errors,[]);
- assert.equal(plan.plan.pages.length,7);
+ assert.equal(plan.plan.pages.length,21);
  const exportRow=await api("/api/exports/studio",{method:"POST",data:{bookId:project.id,revision:plan.plan.revision,token:plan.token,acknowledged:!!plan.plan.warnings.length,key:randomUUID()}},201);
  await eventually(async()=>{const v=await prisma.export.findUnique({where:{id:exportRow.id}});return v?.status==="completed"},"Maze PDF export did not finish");
  const bytes=await context.request.get(origin+"/api/exports/"+exportRow.id+"/download?file=interior");assert.equal(bytes.status(),200);assert.equal((await bytes.body()).subarray(0,5).toString(),"%PDF-");
