@@ -22,7 +22,7 @@ const manifestSchema=z.object({version:z.literal(1),kind:z.enum(["digital","wrap
 type Manifest=z.infer<typeof manifestSchema>;
 const json=(v:unknown)=>JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
 async function bookFor(owner:string,id:string){const b=await prisma.book.findFirst({where:{id,userId:owner}});if(!b)throw new StudioExportError("Project unavailable",404);return b;}
-function dimensions(settings:unknown){const layout=planSchema.safeParse(studioMetadata(settings).composer);return sizes[layout.success?layout.data.size:projectLayout(settings)?.pageSize??classic.size];}
+function dimensions(settings:unknown):readonly [number,number]{const layout=planSchema.safeParse(studioMetadata(settings).composer);return sizes[layout.success?layout.data.size:projectLayout(settings)?.pageSize??classic.size];}
 function specFor(b:{title:string;generationSettings:unknown},content?:CoverContent){const saved=coverSchema.safeParse(studioMetadata(b.generationSettings).cover);const plan=planSchema.safeParse(studioMetadata(b.generationSettings).composer);const base=saved.success?saved.data:defaultCover(b.title,plan.success?plan.data.author:"");return content&&!base.design?{...base,design:choices(content.facts)[0]}:base;}
 function artifactPath(id:string,name:Manifest["name"]){if(!/^cover-[a-f0-9-]{36}$/.test(id))throw new StudioExportError("Invalid cover artifact",404);return path.resolve(process.env.STORAGE_PATH||"./storage","cover-exports",id,name);}
 async function validFile(id:string,m:Manifest){try{const file=artifactPath(id,m.name),st=await fs.lstat(file);if(!st.isFile()||st.isSymbolicLink()||st.size!==m.bytes)return false;return sha(await fs.readFile(file))===m.sha256;}catch{return false;}}
