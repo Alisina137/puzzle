@@ -8,6 +8,7 @@ import { finalizeJobFailure } from "@/modules/generation/job-lifecycle";
 import {runStudioExport} from "@/modules/export/studio-export";
 import { prisma } from "@/lib/prisma.js";
 import {tickBatches} from "@/modules/production/production.service";
+import {tickBundles} from "@/modules/production/bundle.service";
 
 interface GenerationJobData { bookId:string;userId:string;generationId?:string }
 export const generationWorker=new Worker<GenerationJobData>(QUEUE_NAMES.GENERATION,async(job:Job<GenerationJobData>)=>{
@@ -32,7 +33,7 @@ studioExportWorker.on("error",error=>console.warn("[Export worker]",error.name))
 let heartbeat:ReturnType<typeof setInterval>|undefined;
 let heartbeatBusy=false;
 let productionBusy=false;
-async function productionTick(){if(closing||productionBusy||redisConnection.status!=="ready")return;productionBusy=true;try{await tickBatches();}catch(e){console.warn("[Production worker]",e instanceof Error?e.name:"Unavailable");}finally{productionBusy=false;}}
+async function productionTick(){if(closing||productionBusy||redisConnection.status!=="ready")return;productionBusy=true;try{await tickBatches();await tickBundles();}catch(e){console.warn("[Production worker]",e instanceof Error?e.name:"Unavailable");}finally{productionBusy=false;}}
 let productionTimer:ReturnType<typeof setInterval>|undefined;
 async function beat(){
  if(closing||heartbeatBusy||!generationWorker.isRunning()||redisConnection.status!=="ready")return;
