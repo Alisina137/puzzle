@@ -1,3 +1,5 @@
+import PDFDocument from "pdfkit";
+import {fontBytes} from "@/modules/pdf/composer";
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {mkdtemp,writeFile,readFile,rm} from "node:fs/promises";
@@ -25,4 +27,9 @@ export function zipFiles(files:{name:string;buffer:Buffer}[]){
  local.push(l,n,f.buffer);central.push(c,n);offset+=l.length+n.length+f.buffer.length;
  }
  if(offset>96*1024*1024)throw Error("Marketing ZIP too large");const cd=Buffer.concat(central),end=Buffer.alloc(22);end.writeUInt32LE(0x06054b50);end.writeUInt16LE(files.length,8);end.writeUInt16LE(files.length,10);end.writeUInt32LE(cd.length,12);end.writeUInt32LE(offset,16);return Buffer.concat([...local,cd,end]);
+}
+
+export async function watermarkSample(png:Buffer,longEdge:number){
+ const d=pngSize(png),scale=72/150,w=d.width*scale,h=d.height*scale,doc=new PDFDocument({autoFirstPage:false,margin:0}),chunks:Buffer[]=[];const complete=new Promise<Buffer>((resolve,reject)=>{doc.on("data",c=>chunks.push(c));doc.on("end",()=>resolve(Buffer.concat(chunks)));doc.on("error",reject)});
+ doc.addPage({size:[w,h],margin:0});doc.image(png,0,0,{width:w,height:h});doc.save().translate(w/2,h/2).rotate(-30).font(fontBytes()).fontSize(Math.min(w,h)*.14).fillColor("#555555").opacity(.23);const text="SAMPLE";doc.text(text,-doc.widthOfString(text)/2,-doc.currentLineHeight()/2,{lineBreak:false});doc.restore();doc.end();return rasterPage(await complete,1,longEdge);
 }
