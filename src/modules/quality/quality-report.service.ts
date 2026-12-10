@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client";
 
 export interface QualityReport {
   bookId: string;
+  generatedAt: string;
   score: number;
   totalPuzzles: number;
   validPuzzles: number;
@@ -66,6 +67,7 @@ export class QualityReportService {
       if (totalPuzzles === 0) {
         return {
           bookId,
+          generatedAt:new Date().toISOString(),
           score: 0,
           totalPuzzles: 0,
           validPuzzles: 0,
@@ -197,6 +199,7 @@ export class QualityReportService {
 
       return {
         bookId,
+        generatedAt:reportData.generatedAt.toISOString(),
         score: finalScore,
         totalPuzzles,
         validPuzzles,
