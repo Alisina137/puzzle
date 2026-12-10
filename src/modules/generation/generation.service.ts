@@ -164,7 +164,7 @@ export class GenerationService {
         added=true;break;
       }
       if(stopped)break;
-      if(!added){result.errors.push("Could not generate a unique valid puzzle after 12 attempts");if(jobId)await withOwnedBookLock(bookId,userId,async tx=>{if(await ownsGeneration(tx,bookId,jobId)){await tx.generationJob.update({where:{id:jobId},data:{rejectedCount:{increment:rejected}}});await tx.generationAttempt.create({data:{generationJobId:jobId,attemptNumber:12,status:"rejected",error:"No unique valid puzzle found within attempt limit"}});}}); }
+      if(!added){result.errors.push("Could not generate a unique valid puzzle after 12 attempts at slot "+(i+1));if(jobId)await withOwnedBookLock(bookId,userId,async tx=>{if(await ownsGeneration(tx,bookId,jobId)){await tx.generationJob.update({where:{id:jobId},data:{rejectedCount:{increment:rejected}}});await tx.generationAttempt.create({data:{generationJobId:jobId,attemptNumber:12,status:"rejected",error:"No unique valid puzzle found within attempt limit"}});}}); if(mix)break; }
     }
     await withOwnedBookLock(bookId,userId,async tx=>{
       const current=await tx.book.findUniqueOrThrow({where:{id:bookId}});

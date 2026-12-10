@@ -7,3 +7,6 @@ test("Mixed difficulty variance is measured within comparable groups rather than
 
 import {recommendationId} from "../src/lib/quality-recommendation.ts";
 test("Recommendation identity is stable within a revision and changes with target, revision or issue",()=>{const r={bookId:"book",revision:"2026-12-10T00:00:00.000Z",type:"regenerate",severity:"critical",title:"Invalid puzzle",puzzleId:"p1",metadata:{issues:["bad answer"]}};assert.equal(recommendationId(r),recommendationId(structuredClone(r)));for(const patch of [{bookId:"other"},{revision:"2026-12-10T00:00:01.000Z"},{puzzleId:"p2"},{metadata:{issues:["duplicate"]}}])assert.notEqual(recommendationId(r),recommendationId({...r,...patch}));});
+
+import {validatePuzzleContent} from "../src/lib/book-integrity.ts";
+test("Unknown and malformed engines fail closed without throwing",()=>{const b=fixture(),p=b.bookPuzzles[0];assert.ok(validatePuzzleContent({...p.puzzleVersion.data,engine:"future-unknown"},p.solution.data).includes("Unsupported puzzle engine"));for(const engine of types)assert.ok(validatePuzzleContent({engine,version:1},null).length,engine);});
