@@ -1,0 +1,3 @@
+# Phase 16 — Production recipes, batches and bundles (in progress)
+
+Source: PuzzleForge Studio Product Specification v1.0, P16/F25/F26/R18–R21/BR-21/A16. Separate products, frozen recipe/resource revisions, unique seeds, recoverable child jobs, explicit selected-ready-file bundles. Maximum 20 variants, 1000 puzzles per batch (additional conservative cap), 20 selected files, 96 MiB bundle. Cover generation optional digital front PDF; print wraps remain separately calculator-confirmed. Reuse existing Redis workers and composer. No paid service or Netlify deployment. Additive tables require migration review before touching live database. No live changes performed.

@@ -18,6 +18,9 @@ model User {
   books           Book[]
   customWordLists CustomWordList[]
   exports         Export[]
+  productionRecipes ProductionRecipe[]
+  productionBatches ProductionBatch[]
+  productionBundles ProductionBundle[]
 
   @@map("users")
 }
@@ -42,6 +45,7 @@ model Book {
   generationJobs       GenerationJob[]
   kdpConfig            KDPConfiguration?
   regenerationRequests RegenerationRequest[]
+  productionChild ProductionChild?
 
   @@index([userId])
   @@index([status])
@@ -321,4 +325,81 @@ model KDPConfiguration {
   book              Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
 
   @@map("kdp_configurations")
+}
+
+model ProductionRecipe {
+  id String @id
+  userId String
+  name String @db.VarChar(100)
+  config Json
+  archived Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  batches ProductionBatch[]
+  @@index([userId,archived,updatedAt])
+  @@map("production_recipes")
+}
+
+model ProductionBatch {
+  id String @id
+  userId String
+  recipeId String
+  name String @db.VarChar(100)
+  requestHash String
+  config Json
+  status String @default("active")
+  canceled Boolean @default(false)
+  archived Boolean @default(false)
+  lease String?
+  leaseUntil DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  recipe ProductionRecipe @relation(fields:[recipeId],references:[id],onDelete:Restrict)
+  children ProductionChild[]
+  @@index([userId,archived,updatedAt])
+  @@index([status,leaseUntil])
+  @@map("production_batches")
+}
+
+model ProductionChild {
+  id String @id
+  batchId String
+  bookId String @unique
+  position Int
+  seed Int
+  configHash String
+  status String @default("waiting")
+  attempt Int @default(1)
+  jobId String?
+  exportId String?
+  coverId String?
+  error String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  batch ProductionBatch @relation(fields:[batchId],references:[id],onDelete:Cascade)
+  book Book @relation(fields:[bookId],references:[id],onDelete:Restrict)
+  @@unique([batchId,position])
+  @@index([batchId,status])
+  @@map("production_children")
+}
+
+model ProductionBundle {
+  id String @id
+  userId String
+  title String @db.VarChar(120)
+  config Json
+  status String @default("draft")
+  requestHash String
+  manifest Json?
+  error String?
+  lease String?
+  leaseUntil DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  @@index([userId,updatedAt])
+  @@index([status,leaseUntil])
+  @@map("production_bundles")
 }
