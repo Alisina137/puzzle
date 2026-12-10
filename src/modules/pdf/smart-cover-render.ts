@@ -78,3 +78,13 @@ export async function renderSmartCover(spec:CoverSpec,width:number,height:number
  doc.end();}catch(e){doc.end();await complete.catch(()=>{});throw e;}
  const pdf=await complete,s=pdf.toString("latin1"),box=s.match(/\/MediaBox\s*\[0\s+0\s+([\d.]+)\s+([\d.]+)\]/);if(!box||Math.abs(Number(box[1])-width)>.01||Math.abs(Number(box[2])-height)>.01||(s.match(/\/Type\s*\/Page\b/g)||[]).length!==1||!s.includes("/FontFile2")||!s.slice(-1024).includes("%%EOF"))throw Error("Cover PDF validation failed");return pdf;
 }
+
+export async function renderBackCover(spec:CoverSpec,width:number,height:number,content:CoverContent){
+ const d=spec.design;if(!d)throw Error("Cover design required");const c=readableColors(d,content.facts),font=fontBytes(),doc=new PDFDocument({autoFirstPage:false,margin:0}),chunks:Buffer[]=[];
+ const ready=new Promise<Buffer>((resolve,reject)=>{doc.on("data",c=>chunks.push(c));doc.on("end",()=>resolve(Buffer.concat(chunks)));doc.on("error",reject)});
+ doc.addPage({size:[width,height],margin:0});doc.rect(0,0,width,height).fill(c.bg);const margin=width*.09,w=width-2*margin;
+ const f=content.facts,text=[spec.blurb,f.verified?f.count+" "+(puzzleNames[f.type]??"puzzle")+" puzzles":"",f.specification,f.solutions?"Solutions included":"",f.largePrint?"Large print":""].filter(Boolean).join("\n\n");
+ doc.font(coverFont(d.font)).fontSize(20);const heading=d.series||spec.title;let size=20;while(doc.heightOfString(heading,{width:w})>height*.16&&size>11)doc.fontSize(--size);if(doc.heightOfString(heading,{width:w})>height*.16){doc.end();await ready;throw Error("Back cover title does not fit");}
+ doc.fillColor(c.fg).text(heading,margin,height*.08,{width:w});doc.rect(margin,height*.27,w,2).fill(c.accent);doc.font(font).fontSize(15);size=15;while(doc.heightOfString(text,{width:w})>height*.49&&size>10)doc.fontSize(--size);if(doc.heightOfString(text,{width:w})>height*.49){doc.end();await ready;throw Error("Back cover text does not fit; shorten the blurb.");}doc.fillColor(c.fg).text(text,margin,height*.31,{width:w});
+ themeArt(doc,f.theme,margin,height*.83,width*.15,height*.12,c.accent,c.bg,c.fg,false);doc.end();const pdf=await ready,s=pdf.toString("latin1");if(!s.includes("/FontFile2")||(s.match(/\/Type\s*\/Page\b/g)||[]).length!==1||!s.slice(-1024).includes("%%EOF"))throw Error("Back cover PDF validation failed");return pdf;
+}

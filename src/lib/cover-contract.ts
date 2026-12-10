@@ -16,5 +16,5 @@ export function wrapDimensions(trimWidth:number,trimHeight:number,pageCount:numb
 }
 export type WrapDimensions=ReturnType<typeof wrapDimensions>;
 export function confirmCalculator(d:WrapDimensions,p:PrintProfile){if(Math.abs(d.width/72-p.calculatorWidth)>.005||Math.abs(d.height/72-p.calculatorHeight)>.005)throw Error("Calculator dimensions do not match the verified interior and selected paper.");}
-export const marketingSchema=z.object({interiorId:z.string().regex(/^studio-[a-f0-9]{48}$/),pages:z.array(z.number().int().min(1).max(800)).min(3).max(5).refine(v=>new Set(v).size===v.length,"Choose distinct pages"),longEdge:z.union([z.literal(1200),z.literal(1800),z.literal(2400)]),watermark:z.boolean()}).strict();
+export const marketingSchema=z.object({interiorId:z.string().regex(/^studio-[a-f0-9]{48}$/),pages:z.array(z.number().int().min(1).max(800)).min(3).max(5).refine(v=>new Set(v).size===v.length,"Choose distinct pages"),longEdge:z.union([z.literal(1200),z.literal(1800),z.literal(2400)]),watermark:z.boolean(),format:z.enum(["png","jpeg"]).default("png"),mockups:z.array(z.enum(["standing","flat-lay","open-book","collage"])).max(4).refine(a=>new Set(a).size===a.length).default([])}).strict();
 export type MarketingSpec=z.infer<typeof marketingSchema>;
