@@ -10,6 +10,9 @@ import bcrypt from "bcryptjs";
 import {PrismaClient} from "@prisma/client";
 import {mixedTypes,mixedLabels,readMixed,mixedIntegrity,mixedSlot} from "../src/lib/mixed-book.ts";
 import {validatePuzzleContent} from "../src/lib/book-integrity.ts";
+import {classic} from "../src/lib/composer-contract.ts";
+import {wrapDimensions} from "../src/lib/cover-contract.ts";
+import {pngSize,jpegSize,sha} from "../src/modules/export/marketing-render.ts";
 
 assert.equal(process.env.PUZZLE_TEST_ISOLATED,"1");
 const prisma=new PrismaClient(),origin="http://127.0.0.1:3000";
@@ -84,6 +87,40 @@ try{
  const history=await api(url+"/puzzles/"+victim.id+"/versions");assert.ok(history.history.some(v=>v.id===victim.puzzleVersionId));
  const stale=await api(recUrl+"/"+repair.id+"/apply",{method:"POST",data:{puzzleId:victim.puzzleId}});assert.equal(stale.success,false);
  console.log("PASS Phase 14 quality acceptance: live details, stable IDs, owner authentication, invalid-export block, mobile quality UI, repair and retained version");
+ // Phase 15: cover settings and exports on disposable generated books.
+ const coverUrl=url+"/cover",details=await api(coverUrl);assert.equal(details.facts.verified,true);assert.equal(details.facts.count,10);assert.equal(details.facts.specification,"10 types");assert.ok(details.visualTypes.length>=3);
+ const beforeContent=(await load()).bookPuzzles.map(p=>p.puzzleVersionId);
+ await page.goto(origin+"/projects/"+project.id);await page.getByRole("link",{name:"Cover",exact:true}).click();await page.getByRole("heading",{name:"Cover and marketing"}).waitFor();await page.getByRole("button",{name:"Validate and preview"}).click();await page.getByAltText("Actual rendered cover preview").waitFor();assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),"Cover phone width overflow");await page.screenshot({path:path.join(shots,"p15-smart-cover-phone.png"),fullPage:true});
+ const image=await api(coverUrl,{method:"POST",data:{action:"preview",spec:details.spec}}),png=Buffer.from(image.previewPng,"base64");assert.equal(Math.max(...Object.values(pngSize(png))),1200);
+ await page.getByLabel("Reference file (optional)").setInputFiles({name:"own-cover.png",mimeType:"image/png",buffer:png});await page.getByText("own-cover.png",{exact:true}).waitFor();await page.getByRole("button",{name:"Validate and preview"}).click();await page.getByAltText("Actual rendered cover preview").waitFor();await page.getByRole("button",{name:"Save cover",exact:true}).click();await page.getByText("Cover recipe saved.",{exact:true}).waitFor();const refSaved=await api(coverUrl);assert.equal(refSaved.spec.design.mode,"reference");assert.ok(refSaved.history.length>=1);
+ await page.setViewportSize({width:1440,height:900});await page.screenshot({path:path.join(shots,"p15-reference-cover.png"),fullPage:true});
+ const art=await api("/api/library/cover-artwork",{method:"POST",data:{name:"Owned sample",rights:"original",note:"Isolated generated reference artwork",attested:true,png:png.toString("base64")}},201);
+ await api("/api/library/cover-artwork",{method:"POST",data:{name:"Rejected",rights:"licensed",note:"No rights",attested:false,png:png.toString("base64")}},400);
+ const smart={...refSaved.spec,design:{...details.spec.design,artworkId:art.id,series:"CI Collection"}},sv=await api(coverUrl,{method:"PATCH",data:{revision:refSaved.revision,spec:smart}});
+ const series=await api("/api/library/cover-series",{method:"POST",data:{name:"CI Collection",design:smart.design}},201);assert.ok((await api("/api/library/cover-series")).some(s=>s.id===series.id));
+ const front=await api(coverUrl,{method:"POST",data:{action:"export",revision:sv.revision,kind:"digital",output:"pdf"}},201),frontRes=await context.request.get(origin+coverUrl+"/"+front.id);assert.equal(frontRes.status(),200);assert.equal((await frontRes.body()).subarray(0,5).toString(),"%PDF-");
+ const jpg=await api(coverUrl,{method:"POST",data:{action:"export",revision:sv.revision,kind:"digital",output:"jpeg"}},201),jpgRes=await context.request.get(origin+coverUrl+"/"+jpg.id);assert.equal(jpgRes.status(),200);assert.equal(Math.max(...Object.values(jpegSize(await jpgRes.body()))),1800);
+ const back=await api(coverUrl,{method:"POST",data:{action:"export",revision:sv.revision,kind:"back",output:"pdf"}},201);assert.equal((await context.request.get(origin+coverUrl+"/"+back.id)).status(),200);
+ assert.deepEqual((await load()).bookPuzzles.map(p=>p.puzzleVersionId),beforeContent);
+ // Cross-owner access denied for both saved cover and private asset.
+ const otherEmail="cover-other-"+randomUUID()+"@example.test";await prisma.user.create({data:{email:otherEmail,name:"Other",password:await bcrypt.hash(password,10)}});const other=await browser.newContext();try{const op=await other.newPage();await op.goto(origin+"/login");await op.locator("#login-email").fill(otherEmail);await op.locator("#login-password").fill(password);await op.getByRole("button",{name:"Sign In",exact:true}).click();await op.waitForURL(u=>u.pathname==="/dashboard");assert.equal((await other.request.get(origin+coverUrl)).status(),404);assert.equal((await other.request.get(origin+coverUrl+"/"+front.id)).status(),404);assert.deepEqual(await (await other.request.get(origin+"/api/library/cover-artwork")).json(),[]);}finally{await other.close();}
+ // 12 real puzzles + 12 answer pages produce an even 24-page print interior.
+ const printInput={...input,title:"Print cover acceptance",puzzleCount:12,targetAudience:"PuzzleEnthusiasts",mix:{...mix,sections:sections.map((s,i)=>({...s,count:i<2?2:1}))},composer:{...classic,size:"8.5x11",purpose:"print",front:false}};
+ const printProject=await api("/api/projects",{method:"POST",data:{key:randomUUID(),input:printInput}},201),pu="/api/projects/"+printProject.id,pc=pu+"/cover";
+ await api("/api/books/"+printProject.id+"/generate",{method:"POST"});await until(async()=>{const b=await prisma.book.findUnique({where:{id:printProject.id}});if(b?.status==="failed")throw Error("Print fixture generation failed");return b?.status==="ready"},"Print fixture generation timeout",180000);
+ const mp=await api(pu+"/composer");assert.deepEqual(mp.plan.errors,[]);assert.equal(mp.plan.pages.length,24);
+ const out=await api("/api/exports/studio",{method:"POST",data:{bookId:printProject.id,revision:mp.plan.revision,token:mp.token,acknowledged:!!mp.plan.warnings.length,key:randomUUID()}},201);
+ await until(async()=>{const e=await prisma.export.findUnique({where:{id:out.id}});return e?.status==="completed"},"Print fixture export timeout");
+ const original=await context.request.get(origin+"/api/exports/"+out.id+"/download?file=interior"),originalHash=sha(await original.body()),cd=await api(pc);
+ const dims=wrapDimensions(mp.plan.width,mp.plan.height,24,"white"),profile={profile:"kdp-paperback-bw-v1",paper:"white",interiorId:out.id,calculatorConfirmed:true,calculatorWidth:dims.width/72,calculatorHeight:dims.height/72};
+ const cv=await api(pc,{method:"PATCH",data:{revision:cd.revision,spec:{...cd.spec,blurb:"A verified mixed collection."}}});
+ await api(pc,{method:"POST",data:{action:"export",revision:cv.revision,kind:"wrap",profile:{...profile,calculatorWidth:profile.calculatorWidth+1}}},422);
+ const wrap=await api(pc,{method:"POST",data:{action:"export",revision:cv.revision,kind:"wrap",profile}},201),wrapRes=await context.request.get(origin+pc+"/"+wrap.id);assert.equal(wrapRes.status(),200);const wrapPdf=(await wrapRes.body()).toString("latin1");assert.ok(wrapPdf.includes("/FontFile2"));assert.ok(wrapPdf.includes("/MediaBox"));
+ const pageNumbers=mp.plan.pages.map((p,i)=>p.kind==="puzzles"?i+1:0).filter(Boolean).slice(0,3);
+ const zip=await api(pc,{method:"POST",data:{action:"export",revision:cv.revision,kind:"marketing",marketing:{interiorId:out.id,pages:pageNumbers,longEdge:1200,watermark:true,format:"jpeg",mockups:["standing","flat-lay","open-book","collage"]}}},201),zipRes=await context.request.get(origin+pc+"/"+zip.id);assert.equal(zipRes.status(),200);const zipBytes=await zipRes.body();assert.equal(zipBytes.readUInt32LE(),0x04034b50);assert.equal(zipBytes.readUInt16LE(zipBytes.length-12),9);assert.ok(zipBytes.includes(Buffer.from("manifest.json")));
+ assert.equal(sha(await (await context.request.get(origin+"/api/exports/"+out.id+"/download?file=interior")).body()),originalHash);
+ const current=await api(pu+"/composer"),changed=await api(pu+"/composer",{method:"PATCH",data:{revision:current.plan.revision,layout:{...current.plan.layout,front:true}}});await api(pc,{method:"POST",data:{action:"export",revision:changed.revision,kind:"wrap",profile}},409);assert.equal((await context.request.get(origin+pc+"/"+wrap.id)).status(),200);
+ console.log("PASS Phase 15 cover acceptance: smart and reference UI, real PDF and JPEG, saved history and series, artwork ownership, unchanged interior, actual print wrap, marketing ZIP, stale wrap block");
  assert.deepEqual(errors,[]);console.log("PASS Phase 13 mixed engines, exact allocation, reorder, regeneration, PDF and mobile width");
 }finally{
  if(worker&&worker.exitCode===null&&worker.signalCode===null){const exit=once(worker,"exit");worker.kill("SIGTERM");await Promise.race([exit,sleep(8000)]);if(worker.exitCode===null&&worker.signalCode===null){worker.kill("SIGKILL");await exit;}}
