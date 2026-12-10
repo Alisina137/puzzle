@@ -1,23 +1,15 @@
 import {PrismaClient} from "@prisma/client";
 import {databaseUrl} from "../src/lib/database-url.ts";
-import {validateWordSearch} from "../src/lib/book-integrity.ts";
+import {inspectBookIntegrity} from "../src/lib/v1-integrity.ts";
 import {safeErrorCode} from "../src/lib/read-retry.ts";
 const prisma=new PrismaClient({datasourceUrl:databaseUrl(process.env.DATABASE_URL)});
 try{
-  const books=await prisma.book.findMany({select:{id:true,status:true,puzzleCount:true,generationSettings:true,bookPuzzles:{select:{id:true,puzzleId:true,puzzleVersion:{select:{puzzleId:true,data:true}},solution:{select:{data:true,isValid:true}}}}}});
-  let mismatches=0,invalid=0,duplicates=0,total=0,incompleteProjects=0;
-  for(const b of books){
-    const actual=b.bookPuzzles.length;total+=actual;
-    const bad=b.bookPuzzles.filter(p=>p.puzzleVersion.puzzleId!==p.puzzleId||p.solution?.isValid===false||validateWordSearch(p.puzzleVersion.data,p.solution?.data).length>0).length;
-    const dup=actual-new Set(b.bookPuzzles.map(p=>JSON.stringify(p.puzzleVersion.data?.grid))).size;
-    const status=b.status==="archived"?(b.generationSettings?._studio?.previousStatus??"archived"):b.status;
-    const expectedPartial=actual<b.puzzleCount&&["draft","pending","generating","failed","canceled","cancel-requested"].includes(status);
-    if(expectedPartial)incompleteProjects++;
-    if(actual!==b.puzzleCount&&!expectedPartial)mismatches++;
-    invalid+=bad;duplicates+=dup;
-    if((actual!==b.puzzleCount&&!expectedPartial)||bad||dup)console.log(JSON.stringify({bookId:b.id,expected:b.puzzleCount,actual,invalid:bad,duplicateGrids:dup,action:actual<b.puzzleCount?"Fill missing puzzles or explicitly keep saved count":actual>b.puzzleCount?"Explicitly keep all saved puzzles":"Inspect solutions; regenerate only with owner approval"}));
-  }
-  console.log(JSON.stringify({books:books.length,puzzles:total,countMismatches:mismatches,invalidSolutions:invalid,duplicateGrids:duplicates,incompleteProjects}));
-  if(mismatches||invalid||duplicates)process.exitCode=2;
+ let cursor,books=0,total=0,mismatches=0,invalid=0,duplicates=0,mixedInvalid=0,recipeInvalid=0,incompleteProjects=0;
+ for(;;){
+ const batch=await prisma.book.findMany({take:25,orderBy:{id:"asc"},...(cursor?{cursor:{id:cursor},skip:1}:{}),select:{id:true,status:true,puzzleCount:true,generationSettings:true,bookPuzzles:{orderBy:{position:"asc"},select:{id:true,puzzleId:true,position:true,displayNumber:true,puzzleVersion:{select:{puzzleId:true,data:true}},solution:{select:{data:true,isValid:true}}}}}});
+ if(!batch.length)break;for(const b of batch){const r=inspectBookIntegrity(b);books++;total+=r.actual;mismatches+=Number(r.countMismatch);invalid+=r.invalid;duplicates+=r.duplicates;mixedInvalid+=r.mixedInvalid;recipeInvalid+=Number(r.recipeInvalid);incompleteProjects+=Number(r.incomplete);if(!r.valid)console.log(JSON.stringify({bookId:b.id,expected:r.expected,actual:r.actual,invalid:r.invalid,duplicateGrids:r.duplicates,mixedInvalid:r.mixedInvalid,recipeInvalid:r.recipeInvalid,action:"Inspect existing content; no records changed"}));}cursor=batch.at(-1).id;if(batch.length<25)break;
+ }
+ console.log(JSON.stringify({books,puzzles:total,countMismatches:mismatches,invalidSolutions:invalid,duplicateGrids:duplicates,mixedInvalid,recipeInvalid,incompleteProjects}));
+ if(mismatches||invalid||duplicates||mixedInvalid||recipeInvalid)process.exitCode=2;
 }catch(error){console.error("Integrity audit unavailable ["+safeErrorCode(error)+"]");process.exitCode=1;}
 finally{await prisma.$disconnect();}

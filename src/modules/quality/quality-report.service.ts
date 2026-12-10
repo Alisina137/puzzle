@@ -1,10 +1,11 @@
-import { validatePuzzleContent ,puzzleContentIdentity} from "@/lib/book-integrity";
-import { createHash } from "node:crypto";
+import {inspectBookIntegrity,difficultyConsistency as measureConsistency,difficultyGroup} from "@/lib/v1-integrity";
+import {studioMetadata} from "@/lib/project-contract";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 
 export interface QualityReport {
   bookId: string;
+  generatedAt: string;
   score: number;
   totalPuzzles: number;
   validPuzzles: number;
@@ -38,7 +39,7 @@ export class QualityReportService {
   /**
    * Generate a quality report for a book
    */
-  static async generateReport(bookId: string): Promise<QualityReport | null> {
+  static async generateReport(bookId: string, persist=true): Promise<QualityReport | null> {
     try {
       // Get the book with all puzzles
       const book = await prisma.book.findUnique({
@@ -61,10 +62,12 @@ export class QualityReportService {
         throw new Error("Book not found");
       }
 
+      const integrity=inspectBookIntegrity(book),mixed=(studioMetadata(book.generationSettings).engine as {type?:string}|undefined)?.type==="mixed";
       const totalPuzzles = book.bookPuzzles.length;
       if (totalPuzzles === 0) {
         return {
           bookId,
+          generatedAt:new Date().toISOString(),
           score: 0,
           totalPuzzles: 0,
           validPuzzles: 0,
@@ -84,7 +87,8 @@ export class QualityReportService {
       const recommendations: string[] = [];
       const details: any[] = [];
       const scores: number[] = [];
-      const fingerprints: string[] = [];
+      const groups=new Map<string,number[]>();
+      const issueById=new Map(integrity.details.map(d=>[d.id,d.issues]));
 
       // Validate each puzzle
       for (const bookPuzzle of book.bookPuzzles) {
@@ -94,9 +98,7 @@ export class QualityReportService {
         let status: "valid" | "warning" | "error" = "valid";
 
         const content=bookPuzzle.puzzleVersion.data;
-        const errors=validatePuzzleContent(content,solution?.data);
-        if(bookPuzzle.puzzleVersion.puzzleId!==puzzle.id)errors.push("Puzzle version mismatch");
-        if(solution?.isValid===false)errors.push("Solution flagged invalid");
+        const errors=issueById.get(bookPuzzle.id)??["Missing integrity result"];
         if(errors.length){issues.push(...errors);status="error";}else{verifiedSolutions++;}
 
         // Check puzzle quality score
@@ -114,22 +116,7 @@ export class QualityReportService {
           status = status === "error" ? "error" : "warning";
         }
 
-        // Collect scores for consistency check
-        if (puzzle.difficultyScore !== null) {
-          scores.push(puzzle.difficultyScore);
-        }
-
-        // Check for duplicates
-        const fingerprint = createHash('sha256').update(puzzleContentIdentity(content)).digest('hex');
-        if (fingerprint) {
-          if (fingerprints.includes(fingerprint)) {
-            duplicateCount++;
-            issues.push("Duplicate puzzle detected");
-            status = "error";
-          }
-          fingerprints.push(fingerprint);
-        }
-
+        if(puzzle.difficultyScore!==null&&Number.isFinite(puzzle.difficultyScore)){scores.push(puzzle.difficultyScore);const group=difficultyGroup(content,mixed);const values=groups.get(group)??[];values.push(puzzle.difficultyScore);groups.set(group,values);}
         if (status !== 'error') {
           validPuzzles++;
         }
@@ -143,22 +130,10 @@ export class QualityReportService {
         });
       }
 
-      // Calculate difficulty consistency
-      let difficultyConsistency = scores.length === 1 ? 100 : 0;
-      if (scores.length > 1) {
-        const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
-        const variance =
-          scores.reduce((a, b) => a + Math.pow(b - avg, 2), 0) / scores.length;
-        const stdDev = Math.sqrt(variance);
-        difficultyConsistency = Math.max(0, 100 - stdDev * 2);
-        if (difficultyConsistency < 50) {
-          warnings.push("Difficulty consistency is low across puzzles");
-          recommendations.push(
-            "Regenerate some puzzles to improve difficulty consistency",
-          );
-        }
-      }
-
+      duplicateCount=integrity.duplicates;
+      const difficultyConsistency=measureConsistency(groups);
+      if(scores.length>1&&difficultyConsistency<50){warnings.push(mixed?"Difficulty varies within comparable puzzle types":"Difficulty consistency is low across puzzles");recommendations.push("Review puzzle difficulty within the selected presets");}
+      if(integrity.recipeInvalid){warnings.push("Mixed book recipe is invalid");recommendations.push("Review frozen recipe; do not export this project");}
       // Add warnings and recommendations
       if (validPuzzles < totalPuzzles) {
         warnings.push(
@@ -172,7 +147,7 @@ export class QualityReportService {
         recommendations.push("Regenerate duplicate puzzles");
       }
 
-      if (scores.length > 0) {
+      if (!mixed && scores.length > 0) {
         const avgScore = scores.reduce((a, b) => a + b, 0) / scores.length;
         if (avgScore < 40) {
           warnings.push(
@@ -203,7 +178,7 @@ export class QualityReportService {
         validationRate * 50 + solutionRate * 30 + difficultyConsistency * 0.15;
       const finalScore = Math.max(
         0,
-        Math.min(100, baseScore - duplicatePenalty + consistencyBonus),
+        Math.min(integrity.recipeInvalid?49:100, baseScore - duplicatePenalty + consistencyBonus),
       );
 
       // Save the report to the database
@@ -217,12 +192,14 @@ export class QualityReportService {
         difficultyConsistency: new Prisma.Decimal(difficultyConsistency),
         warnings: warnings,
         recommendations: recommendations,
+        generatedAt:new Date(),
       };
 
-      await prisma.bookQualityReport.upsert({where:{bookId},create:reportData,update:reportData});
+      if(persist)await prisma.bookQualityReport.upsert({where:{bookId},create:reportData,update:reportData});
 
       return {
         bookId,
+        generatedAt:reportData.generatedAt.toISOString(),
         score: finalScore,
         totalPuzzles,
         validPuzzles,
@@ -244,10 +221,7 @@ export class QualityReportService {
    */
   static async getReport(bookId: string): Promise<any | null> {
     try {
-      const report = await prisma.bookQualityReport.findUnique({
-        where: { bookId },
-      });
-      return report;
+      return await this.generateReport(bookId,false);
     } catch (error) {
       console.error("[QualityReportService] Error fetching report:", error);
       return null;

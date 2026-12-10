@@ -53,37 +53,17 @@ export default function QualityDashboardPage() {
   const [recommendations, setRecommendations] = useState<RecommendationsResponse | null>(null);
   const [applying, setApplying] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [problem,setProblem]=useState("");
 
   const fetchQualityData = async () => {
     try {
-      setLoading(true);
-      
-      // Fetch quality report
-      const reportRes = await fetch(`/api/books/${bookId}/quality`);
-      const reportData = await reportRes.json();
-      
-      if (reportData.success) {
-        setReport(reportData.data);
-      } else {
-        // Try to generate a report
-        const generateRes = await fetch(`/api/books/${bookId}/quality`, {
-          method: "POST",
-        });
-        const generateData = await generateRes.json();
-        if (generateData.success) {
-          setReport(generateData.data);
-        }
-      }
-
-      // Fetch recommendations
-      const recRes = await fetch(`/api/books/${bookId}/recommendations`);
-      const recData = await recRes.json();
-      if (recData.success) {
-        setRecommendations(recData.data);
-      }
-    } catch (error) {
-      console.error("Error fetching quality data:", error);
-      toast.error("Failed to load quality data");
+      setLoading(true);setProblem("");
+      const [reportRes,recRes]=await Promise.all([fetch(`/api/books/${bookId}/quality`,{cache:"no-store"}),fetch(`/api/books/${bookId}/recommendations`,{cache:"no-store"})]);
+      const [reportData,recData]=await Promise.all([reportRes.json(),recRes.json()]);
+      if(!reportRes.ok||!reportData.success||!recRes.ok||!recData.success)throw Error("Quality data unavailable. Refresh to retry.");
+      setReport(reportData.data);setRecommendations(recData.data);return true;
+    } catch {
+      setProblem("Quality data unavailable. Refresh to retry.");setRecommendations(null);return false;
     } finally {
       setLoading(false);
     }
@@ -91,12 +71,13 @@ export default function QualityDashboardPage() {
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    await fetchQualityData();
+    const ok=await fetchQualityData();
     setRefreshing(false);
-    toast.success("Quality data refreshed");
+    if(ok)toast.success("Quality data refreshed");else toast.error("Quality refresh failed");
   };
 
   const handleApplyFix = async (recommendationId: string, puzzleId?: string) => {
+    if(!window.confirm("Regenerate this invalid puzzle? Existing versions are retained."))return;
     setApplying(recommendationId);
     try {
       const res = await fetch(`/api/books/${bookId}/recommendations/${recommendationId}/apply`, {
@@ -110,7 +91,7 @@ export default function QualityDashboardPage() {
         // Refresh data
         await fetchQualityData();
       } else {
-        toast.error(data.error || "Failed to apply fix");
+        toast.error(data.data?.message || data.error || "Failed to apply fix");
       }
     } catch (error) {
       console.error("Error applying fix:", error);
@@ -121,6 +102,7 @@ export default function QualityDashboardPage() {
   };
 
   const handleApplyAll = async () => {
+    if(!window.confirm("Regenerate the currently invalid puzzles? Existing versions are retained."))return;
     setApplying("all");
     try {
       const res = await fetch(`/api/books/${bookId}/fix-all`, {
@@ -131,7 +113,7 @@ export default function QualityDashboardPage() {
         toast.success(data.data?.message || "All fixes applied");
         await fetchQualityData();
       } else {
-        toast.error(data.error || "Failed to apply fixes");
+        toast.error(data.data?.message || data.error || "Failed to apply fixes");
       }
     } catch (error) {
       console.error("Error applying all fixes:", error);
@@ -192,27 +174,27 @@ export default function QualityDashboardPage() {
         <div className="max-w-4xl mx-auto">
           <div className="text-center py-12">
             <h2 className="text-2xl font-semibold text-gray-700">No Quality Report Available</h2>
-            <p className="text-gray-500 mt-2">Generate puzzles first, then check quality.</p>
+            <p className="text-gray-500 mt-2">{problem||"Generate puzzles first, then check quality."}</p>
             <button
               className="mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
               onClick={() => router.push(`/books/${bookId}`)}
             >
               Back to Book
-            </button>
+            </button><button className="studio-secondary ml-2" onClick={handleRefresh}>Retry</button>
           </div>
         </div>
       </DashboardLayout>
     );
   }
 
-  const hasCriticalIssues = recommendations?.summary.critical && recommendations.summary.critical > 0;
+  const hasCriticalIssues = recommendations?.recommendations.some(r=>r.type==="regenerate"&&r.severity==="critical"&&r.puzzleId);
 
   return (
     <DashboardLayout>
       <div className="max-w-5xl mx-auto space-y-6">
         {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <button
               className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors flex items-center gap-1"
               onClick={() => router.push(`/books/${bookId}`)}
@@ -226,7 +208,7 @@ export default function QualityDashboardPage() {
             <button
               className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors flex items-center gap-1 disabled:opacity-50"
               onClick={handleRefresh}
-              disabled={refreshing}
+              disabled={refreshing||!!applying}
             >
               <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
               {refreshing ? "Refreshing..." : "Refresh"}
@@ -235,7 +217,7 @@ export default function QualityDashboardPage() {
               <button
                 className="px-3 py-1.5 text-sm bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors flex items-center gap-1 disabled:opacity-50"
                 onClick={handleApplyAll}
-                disabled={applying === "all"}
+                disabled={!!applying||refreshing||!!problem}
               >
                 {applying === "all" ? (
                   <>
@@ -243,13 +225,14 @@ export default function QualityDashboardPage() {
                     Applying...
                   </>
                 ) : (
-                  "Fix All Critical Issues"
+                  "Regenerate invalid puzzles"
                 )}
               </button>
             )}
           </div>
         </div>
 
+        {problem&&<p role="alert" className="rounded border border-amber-300 p-3 text-sm">{problem} Displayed scores may be stale.</p>}
         {/* Quality Score */}
         <div className="flex items-center justify-center py-6 bg-white rounded-xl border border-gray-200">
           <QualityScore score={report.score} size="lg" />
@@ -287,7 +270,7 @@ export default function QualityDashboardPage() {
         {/* Recommendations */}
         {recommendations && recommendations.recommendations.length > 0 && (
           <div className="bg-white rounded-xl border border-gray-200 p-6">
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <h3 className="text-lg font-semibold text-gray-900">Recommendations</h3>
               <div className="flex gap-3 text-sm">
                 <span className="text-red-600">Critical: {recommendations.summary.critical}</span>
@@ -305,20 +288,20 @@ export default function QualityDashboardPage() {
                     getSeverityColor(rec.severity)
                   )}
                 >
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-start gap-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-start gap-3">
                       {getSeverityIcon(rec.severity)}
                       <div>
                         <h4 className="font-semibold text-gray-800">{rec.title}</h4>
                         <p className="text-sm text-gray-600 mt-0.5">{rec.description}</p>
                         {rec.puzzleId && (
-                          <p className="text-xs text-gray-400 mt-1">
+                          <p className="text-xs text-gray-500 mt-1 break-all">
                             Puzzle ID: {rec.puzzleId}
                           </p>
                         )}
                       </div>
                     </div>
-                    {rec.severity !== "info" && (
+                    {rec.type === "regenerate" && rec.puzzleId && (
                       <button
                         className={cn(
                           "px-3 py-1 text-sm rounded-lg transition-colors flex items-center gap-1 disabled:opacity-50 ml-4",
@@ -327,7 +310,7 @@ export default function QualityDashboardPage() {
                             : "border border-gray-300 hover:bg-gray-50"
                         )}
                         onClick={() => handleApplyFix(rec.id, rec.puzzleId)}
-                        disabled={applying === rec.id}
+                        disabled={!!applying||refreshing||!!problem}
                       >
                         {applying === rec.id ? (
                           <Loader2 size={14} className="animate-spin" />
@@ -336,6 +319,7 @@ export default function QualityDashboardPage() {
                         )}
                       </button>
                     )}
+                    {rec.type!=="regenerate"&&rec.severity!=="info"&&<p className="text-xs text-gray-700">{rec.action} (manual review)</p>}
                   </div>
                 </div>
               ))}
@@ -345,7 +329,7 @@ export default function QualityDashboardPage() {
 
         {/* Report Metadata */}
         <div className="text-xs text-gray-400 text-right">
-          Generated: {new Date(report.generatedAt).toLocaleString()}
+          Checked: {report.generatedAt?new Date(report.generatedAt).toLocaleString():"Current report"}
         </div>
       </div>
     </DashboardLayout>

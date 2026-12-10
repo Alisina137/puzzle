@@ -1,3 +1,4 @@
+import {inspectBookIntegrity} from "@/lib/v1-integrity";
 import {studioMetadata} from "@/lib/project-contract";
 import { validatePuzzleContent ,puzzleContentIdentity} from "@/lib/book-integrity";
 import { prisma } from '@/lib/prisma';
@@ -66,6 +67,10 @@ export class KDPPreflight {
     }
 
     if(studioMetadata(book.generationSettings).rightsApproved===false)checks.push({name:"Resource rights",passed:false,message:"Review and attest rights for frozen resources before export",severity:"error"});
+    const integrity=inspectBookIntegrity(book);
+    checks.push({name:"Puzzle integrity",passed:integrity.valid,message:integrity.valid?"Verified saved puzzle content, numbering and recipe":"Review invalid content, numbering or mixed recipe before export",severity:integrity.valid?"info":"error"});
+    const engine=studioMetadata(book.generationSettings).engine as {type?:string}|undefined;
+    if(engine?.type&&engine.type!=="word-search")checks.push({name:"Measured composer",passed:false,message:"Use the measured page composer for final layout and export checks",severity:"warning"});
     // Run all checks
     checks.push(this.checkPageSize());
     checks.push(this.checkMargins());
