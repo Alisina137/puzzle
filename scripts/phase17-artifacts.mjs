@@ -8,6 +8,8 @@ import {downloadStudio} from "../src/modules/export/studio-export.ts";
 import {downloadCover} from "../src/modules/export/cover.service.ts";
 import {downloadBundle} from "../src/modules/production/bundle.service.ts";
 import {prisma as shared} from "../src/lib/prisma.ts";
+import {generationQueue,exportQueue} from "../src/lib/queue.ts";
+import {producerConnection,redisConnection} from "../src/lib/redis.ts";
 assert.equal(process.env.PUZZLE_TEST_ISOLATED,"1");
 const db=new URL(process.env.DATABASE_URL);assert.equal(db.hostname,"127.0.0.1");assert.equal(db.pathname,"/puzzle_stabilization");
 const source=path.resolve(process.env.STORAGE_PATH||"");assert.equal(source,path.resolve("storage-ci"));
@@ -29,4 +31,9 @@ try{
  process.env.STORAGE_PATH=source;
  for(const e of entries)assert.equal(sha((await e.download()).buffer),e.digest);
  console.log("PASS A17 artifact recovery: separate backup, missing/corrupt detection, restored interior, cover, marketing ZIP and 20-file bundle match SHA-256");
-}finally{process.env.STORAGE_PATH=source;await dbClient.$disconnect();await shared.$disconnect();}
+}finally{
+ process.env.STORAGE_PATH=source;
+ try{await Promise.all([generationQueue.close(),exportQueue.close()]);}
+ finally{producerConnection.disconnect();redisConnection.disconnect();await Promise.all([dbClient.$disconnect(),shared.$disconnect()]);}
+}
+console.log("PASS A17 artifact recovery process: queue and database handles closed");

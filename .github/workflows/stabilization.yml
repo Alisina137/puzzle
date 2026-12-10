@@ -92,6 +92,7 @@ jobs:
           node --import tsx scripts/phase13-browser.mjs
           PUZZLE_RELEASE_ACCEPTANCE=1 node --import tsx scripts/phase16-browser.mjs
       - name: Isolated retained artifact recovery
+        timeout-minutes: 2
         run: node --import tsx scripts/phase17-artifacts.mjs
       - uses: actions/upload-artifact@v4
         if: always()
