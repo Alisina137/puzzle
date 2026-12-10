@@ -97,17 +97,10 @@ export function compose(book:SourceBook,input:LayoutPlan,font=fontBytes()):Docum
  }catch(e){errors.push(e instanceof Error?e.message:"Layout failure");}
  doc.resume();doc.end();return result;
 }
-export async function renderPlan(plan:DocumentPlan,answerFile=false,font=fontBytes()):Promise<Buffer>{
- if(plan.errors.length)throw Error("Preflight has blockers");
- if(createHash("sha256").update(font).digest("hex")!==plan.fontHash)throw Error("Original print font unavailable; restore it before retry");
- const pages=answerFile?plan.answerPages:plan.pages;if(!pages.length)throw Error("No pages");
- const doc=new PDFDocument({autoFirstPage:false,margin:0,info:{Title:plan.title+(answerFile?" — Answers":""),Author:plan.layout.author||"PuzzleForge Studio"}});
- const chunks:Buffer[]=[];const complete=new Promise<Buffer>((resolve,reject)=>{doc.on("data",c=>chunks.push(c));doc.on("end",()=>resolve(Buffer.concat(chunks)));doc.on("error",reject)});
- try{doc.font(font);const l=plan.layout;const text=(t:string,x:number,y:number,size:number)=>{doc.fontSize(size).text(t,x,y,{lineBreak:false});};
+export function drawPuzzleBlock(doc:PDFKit.PDFDocument,b:RenderBlock,l:LayoutPlan){
+ const text=(t:string,x:number,y:number,size:number)=>{doc.fontSize(size).text(t,x,y,{lineBreak:false});};
  const center=(t:string,x:number,y:number,w:number,size:number)=>{doc.fontSize(size);text(t,x+(w-doc.widthOfString(t))/2,y,size);};
- for(const page of pages){doc.addPage({size:[plan.width,plan.height],margin:0});doc.strokeColor("black").fillColor("black").lineWidth(l.line);
- for(const line of page.lines||[])text(line.text,page.marginLeft,line.y,line.size);
- for(const b of page.blocks){text(b.label,b.box.x,b.box.y,l.titleSize);doc.fontSize(l.titleSize);let y=b.box.y+doc.currentLineHeight(true)+2;doc.fontSize(l.body);const step=doc.currentLineHeight(true)+2;for(const line of b.lines){text(line,b.box.x,y,l.body);y+=step;}
+ text(b.label,b.box.x,b.box.y,l.titleSize);doc.fontSize(l.titleSize);let y=b.box.y+doc.currentLineHeight(true)+2;doc.fontSize(l.body);const step=doc.currentLineHeight(true)+2;for(const line of b.lines){text(line,b.box.x,y,l.body);y+=step;}
  if(b.odd){
   const q=b.odd,cell=b.cell,xx=b.gridX,yy=b.gridY;
   for(let r=0;r<q.rows.length;r++){
@@ -121,26 +114,26 @@ export async function renderPlan(plan:DocumentPlan,answerFile=false,font=fontByt
     doc.fillAndStroke();doc.fillColor(solid?"white":"black");for(const [dx,dy] of oddDotCenters(sym))doc.circle(sx+dx*size,sy+dy*size,size*.039).fill();doc.restore();
     if(b.answer&&q.indices?.[r]===j)doc.save().lineWidth(1.4).strokeColor("black").roundedRect(x+1,y+1,cell-2,cell-2,3).stroke().restore();
    }
-  }continue;
+  }return;
  }
  if(b.mirror){
   const q=b.mirror,n=q.size,h=n/2,cell=b.cell,xx=b.gridX,yy=b.gridY,vertical=q.axis==="vertical";
   doc.save().strokeColor("#a6a6a6").lineWidth(.45);for(let i=0;i<=n;i++){doc.moveTo(xx+i*cell,yy).lineTo(xx+i*cell,yy+n*cell).stroke();doc.moveTo(xx,yy+i*cell).lineTo(xx+n*cell,yy+i*cell).stroke();}doc.restore();
   doc.save().strokeColor("#333333").lineWidth(1.2).dash(3,{space:2}).moveTo(xx+(vertical?h:0)*cell,yy+(vertical?0:h)*cell).lineTo(xx+(vertical?h:n)*cell,yy+(vertical?n:h)*cell).stroke().undash().restore();
   doc.save().strokeColor("black").lineWidth(2);for(const s of q.segments)doc.moveTo(xx+s[0][0]*cell,yy+s[0][1]*cell).lineTo(xx+s[1][0]*cell,yy+s[1][1]*cell).stroke();doc.restore();
-  if(b.answer&&q.reflected){doc.save().strokeColor("#444444").lineWidth(1.8).dash(5,{space:2});for(const s of q.reflected)doc.moveTo(xx+s[0][0]*cell,yy+s[0][1]*cell).lineTo(xx+s[1][0]*cell,yy+s[1][1]*cell).stroke();doc.undash().restore();}continue;
+  if(b.answer&&q.reflected){doc.save().strokeColor("#444444").lineWidth(1.8).dash(5,{space:2});for(const s of q.reflected)doc.moveTo(xx+s[0][0]*cell,yy+s[0][1]*cell).lineTo(xx+s[1][0]*cell,yy+s[1][1]*cell).stroke();doc.undash().restore();}return;
  }
  if(b.sudoku){
   const q=b.sudoku,cell=b.cell,xx=b.gridX,yy=b.gridY;
   for(let r=0;r<q.size;r++)for(let col=0;col<q.size;col++){const x=xx+col*cell,y=yy+r*cell,v=b.answer?q.solved[r][col]:q.givens[r][col];doc.rect(x,y,cell,cell).stroke();if(v){doc.fontSize(l.cellText);center(String(v),x,y+(cell-doc.currentLineHeight())/2,cell,l.cellText);}}
-  doc.save().lineWidth(Math.max(1.5,l.line*2));for(let r=0;r<=q.size;r+=q.boxRows)doc.moveTo(xx,yy+r*cell).lineTo(xx+q.size*cell,yy+r*cell).stroke();for(let col=0;col<=q.size;col+=q.boxCols)doc.moveTo(xx+col*cell,yy).lineTo(xx+col*cell,yy+q.size*cell).stroke();doc.restore();continue;
+  doc.save().lineWidth(Math.max(1.5,l.line*2));for(let r=0;r<=q.size;r+=q.boxRows)doc.moveTo(xx,yy+r*cell).lineTo(xx+q.size*cell,yy+r*cell).stroke();for(let col=0;col<=q.size;col+=q.boxCols)doc.moveTo(xx+col*cell,yy).lineTo(xx+col*cell,yy+q.size*cell).stroke();doc.restore();return;
  }
  if(b.kakuro){
   const q=b.kakuro,cell=b.cell,xx=b.gridX,yy=b.gridY;
   for(let r=0;r<q.cells.length;r++)for(let col=0;col<q.cells[r].length;col++){const v=q.cells[r][col],x=xx+col*cell,y=yy+r*cell;if(v.kind==="block"){
    doc.save().fillColor("#222222").rect(x,y,cell,cell).fill().restore();doc.rect(x,y,cell,cell).stroke();
    if(v.down!==undefined||v.right!==undefined){doc.save().strokeColor("#bbbbbb").lineWidth(.7).moveTo(x,y).lineTo(x+cell,y+cell).stroke();const f=Math.min(9,cell*.24);doc.fillColor("white").fontSize(f);if(v.down!==undefined)text(String(v.down),x+cell-2-doc.widthOfString(String(v.down)),y+1,f);if(v.right!==undefined)text(String(v.right),x+2,y+cell-doc.currentLineHeight()-1,f);doc.restore();}
-  }else{doc.rect(x,y,cell,cell).stroke();const n=b.answer?q.solved[r][col]:v.given;if(n){doc.fontSize(l.cellText);center(String(n),x,y+(cell-doc.currentLineHeight())/2,cell,l.cellText);}}}continue;
+  }else{doc.rect(x,y,cell,cell).stroke();const n=b.answer?q.solved[r][col]:v.given;if(n){doc.fontSize(l.cellText);center(String(n),x,y+(cell-doc.currentLineHeight())/2,cell,l.cellText);}}}return;
  }
  if(b.nonogram){
   const q=b.nonogram,n=q.size,cell=b.cell,xx=b.gridX,yy=b.gridY;
@@ -148,30 +141,42 @@ export async function renderPlan(plan:DocumentPlan,answerFile=false,font=fontByt
   for(let r=0;r<n;r++)q.rowClues[r].forEach((v,i)=>center(String(v),xx+(q.left-q.rowClues[r].length+i)*cell,yy+(q.above+r)*cell+(cell-doc.currentLineHeight())/2,cell,clueSize));
   for(let c=0;c<n;c++)q.columnClues[c].forEach((v,i)=>center(String(v),xx+(q.left+c)*cell,yy+(q.above-q.columnClues[c].length+i)*cell+(cell-doc.currentLineHeight())/2,cell,clueSize));
   for(let r=0;r<n;r++)for(let c=0;c<n;c++){const x=xx+(q.left+c)*cell,y=yy+(q.above+r)*cell;if(b.answer&&q.solved?.[r]?.[c]===1)doc.save().fillColor("black").rect(x,y,cell,cell).fill().restore();doc.rect(x,y,cell,cell).stroke();}
-  doc.save().lineWidth(Math.max(1.4,l.line*2));for(let i=0;i<=n;i+=5){const x=xx+(q.left+i)*cell,y=yy+(q.above+i)*cell;doc.moveTo(x,yy+q.above*cell).lineTo(x,yy+(q.above+n)*cell).stroke();doc.moveTo(xx+q.left*cell,y).lineTo(xx+(q.left+n)*cell,y).stroke();}doc.restore();continue;
+  doc.save().lineWidth(Math.max(1.4,l.line*2));for(let i=0;i<=n;i+=5){const x=xx+(q.left+i)*cell,y=yy+(q.above+i)*cell;doc.moveTo(x,yy+q.above*cell).lineTo(x,yy+(q.above+n)*cell).stroke();doc.moveTo(xx+q.left*cell,y).lineTo(xx+(q.left+n)*cell,y).stroke();}doc.restore();return;
  }
  if(b.secretCode){
   const sc=b.secretCode;doc.fontSize(Math.min(10,l.body));text("Decoder: "+sc.hints,b.box.x+2,b.gridY,Math.min(10,l.body));
   for(let i=0;i<sc.rows.length;i++){const row=sc.rows[i],y=b.gridY+doc.currentLineHeight(true)+6+i*sc.rowHeight;doc.fontSize(Math.min(11,l.body));text(row.number+".  "+row.encoded,b.box.x+2,y,Math.min(11,l.body));if(b.answer){text(row.solution,b.box.x+2,y+sc.rowHeight*.45,Math.min(10,l.body));}else{doc.save().strokeColor("#888").lineWidth(.6).moveTo(b.box.x+b.box.w*.55,y+sc.rowHeight-4).lineTo(b.box.x+b.box.w-6,y+sc.rowHeight-4).stroke().restore();}}
-  continue;
+  return;
  }
  if(b.crossword){
   const cr=b.crossword;for(let r=0;r<b.grid.length;r++)for(let c=0;c<b.grid[r].length;c++){const x=b.gridX+c*b.cell,y=b.gridY+r*b.cell;const filled=cr.filled[r][c];doc.save().fillColor(filled?"#ffffff":"#1f2937").rect(x,y,b.cell,b.cell).fill().restore();doc.rect(x,y,b.cell,b.cell).stroke();if(filled){const n=cr.numbers[r][c];if(n!==null){doc.fontSize(Math.min(7,b.cell*.32));text(String(n),x+1,y+1,Math.min(7,b.cell*.32));}if(b.answer){doc.fontSize(l.cellText);center(b.grid[r][c],x,y+(b.cell-doc.currentLineHeight())/2,b.cell,l.cellText);}}}
   for(let i=0;i<cr.clues.length;i++)text(cr.clues[i],b.box.x+2,cr.clueY+i*cr.clueStep,Math.min(10,l.body));
-  continue;
+  return;
  }
  if(b.scramble){
   doc.fontSize(l.body);for(let i=0;i<b.scramble.rows.length;i++){const r=b.scramble.rows[i],y=b.gridY+i*b.scramble.rowHeight;const value=b.answer?r.solution:r.scrambled;text(r.number+".  "+(b.answer?value:value+(r.hint?"  ("+r.hint+")":"")),b.box.x+3,y,l.body);if(!b.answer){const lineY=y+b.scramble.rowHeight-5;doc.save().strokeColor("#777777").lineWidth(.6).moveTo(b.box.x+b.box.w*.54,lineY).lineTo(b.box.x+b.box.w-10,lineY).stroke().restore();}}
-  continue;
+  return;
  }
  if(b.maze){
   const maze=b.maze;
   if(b.answer&&maze.path.length){doc.save().strokeColor("#999999").lineWidth(Math.max(1.5,b.cell*.28)).lineCap("round");for(let i=0;i<maze.path.length;i++){const p=maze.path[i],x=b.gridX+(p.col+.5)*b.cell,y=b.gridY+(p.row+.5)*b.cell;if(i===0)doc.moveTo(x,y);else doc.lineTo(x,y);}doc.stroke().restore();}
-  doc.save().strokeColor("black").lineWidth(Math.max(l.line,.75));for(let r=0;r<maze.cells.length;r++)for(let c=0;c<maze.cells[r].length;c++){const cell=maze.cells[r][c],x=b.gridX+c*b.cell,y=b.gridY+r*b.cell;if(cell.north)doc.moveTo(x,y).lineTo(x+b.cell,y).stroke();if(cell.west)doc.moveTo(x,y).lineTo(x,y+b.cell).stroke();if(r===maze.cells.length-1&&cell.south)doc.moveTo(x,y+b.cell).lineTo(x+b.cell,y+b.cell).stroke();if(c===maze.cells[r].length-1&&cell.east)doc.moveTo(x+b.cell,y).lineTo(x+b.cell,y+b.cell).stroke();}doc.restore();continue;
+  doc.save().strokeColor("black").lineWidth(Math.max(l.line,.75));for(let r=0;r<maze.cells.length;r++)for(let c=0;c<maze.cells[r].length;c++){const cell=maze.cells[r][c],x=b.gridX+c*b.cell,y=b.gridY+r*b.cell;if(cell.north)doc.moveTo(x,y).lineTo(x+b.cell,y).stroke();if(cell.west)doc.moveTo(x,y).lineTo(x,y+b.cell).stroke();if(r===maze.cells.length-1&&cell.south)doc.moveTo(x,y+b.cell).lineTo(x+b.cell,y+b.cell).stroke();if(c===maze.cells[r].length-1&&cell.east)doc.moveTo(x+b.cell,y).lineTo(x+b.cell,y+b.cell).stroke();}doc.restore();return;
  }
  if(b.answer)for(const p of b.paths){doc.save().strokeColor("#aaaaaa").lineWidth(b.cell*.7).lineCap("round").moveTo(b.gridX+(p.startCol+.5)*b.cell,b.gridY+(p.startRow+.5)*b.cell).lineTo(b.gridX+(p.endCol+.5)*b.cell,b.gridY+(p.endRow+.5)*b.cell).stroke().restore();}
  for(let r=0;r<b.grid.length;r++)for(let c=0;c<b.grid[r].length;c++){const x=b.gridX+c*b.cell,y=b.gridY+r*b.cell;doc.rect(x,y,b.cell,b.cell).stroke();doc.fontSize(l.cellText);center(b.grid[r][c],x,y+(b.cell-doc.currentLineHeight())/2,b.cell,l.cellText);}
- }
+ 
+}
+export async function renderPlan(plan:DocumentPlan,answerFile=false,font=fontBytes()):Promise<Buffer>{
+ if(plan.errors.length)throw Error("Preflight has blockers");
+ if(createHash("sha256").update(font).digest("hex")!==plan.fontHash)throw Error("Original print font unavailable; restore it before retry");
+ const pages=answerFile?plan.answerPages:plan.pages;if(!pages.length)throw Error("No pages");
+ const doc=new PDFDocument({autoFirstPage:false,margin:0,info:{Title:plan.title+(answerFile?" — Answers":""),Author:plan.layout.author||"PuzzleForge Studio"}});
+ const chunks:Buffer[]=[];const complete=new Promise<Buffer>((resolve,reject)=>{doc.on("data",c=>chunks.push(c));doc.on("end",()=>resolve(Buffer.concat(chunks)));doc.on("error",reject)});
+ try{doc.font(font);const l=plan.layout;const text=(t:string,x:number,y:number,size:number)=>{doc.fontSize(size).text(t,x,y,{lineBreak:false});};
+ const center=(t:string,x:number,y:number,w:number,size:number)=>{doc.fontSize(size);text(t,x+(w-doc.widthOfString(t))/2,y,size);};
+ for(const page of pages){doc.addPage({size:[plan.width,plan.height],margin:0});doc.strokeColor("black").fillColor("black").lineWidth(l.line);
+ for(const line of page.lines||[])text(line.text,page.marginLeft,line.y,line.size);
+ for(const b of page.blocks)drawPuzzleBlock(doc,b,l);
  if(l.numbering&&page.kind!=="title")center(String(page.number),0,plan.height-l.margin-14,plan.width,10);
  }doc.end();}catch(e){(doc as unknown as import("node:stream").Readable).destroy();throw e;}
  const buffer=await complete;const actual=(buffer.toString("latin1").match(/\/Type\s*\/Page\b/g)||[]).length;const boxes=[...buffer.toString("latin1").matchAll(/\/MediaBox\s*\[0\s+0\s+([\d.]+)\s+([\d.]+)\]/g)];if(buffer.subarray(0,5).toString()!=="%PDF-"||!buffer.subarray(-1024).includes(Buffer.from("%%EOF"))||actual!==pages.length||boxes.length!==pages.length||boxes.some(b=>Math.abs(Number(b[1])-plan.width)>.01||Math.abs(Number(b[2])-plan.height)>.01)||!buffer.includes(Buffer.from("/FontFile2")))throw Error("Rendered page count or font embedding failed");return buffer;
