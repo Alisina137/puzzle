@@ -1,6 +1,7 @@
+import {readMixed,mixSchedule,mixedSlot,mixedSlotValid,mixedIntegrity,missingMixedSlots} from "@/lib/mixed-book";
 import {generateOdd,type OddSettings} from "@/lib/engines/odd-one-out";
 import {generateMirror,type MirrorSettings,type MirrorGeometry} from "@/lib/engines/mirror-drawing";
-import {studioMetadata} from "@/lib/project-contract";
+import {studioMetadata,mergeStudio} from "@/lib/project-contract";
 import {engineFor} from "@/lib/engines/registry";
 import {generateNonogram,type NonogramSettings} from "@/lib/engines/nonogram";
 import {generateKakuro,type KakuroSettings} from "@/lib/engines/kakuro";
@@ -47,7 +48,7 @@ function hashGrid(data: unknown): string {
   return createHash("sha256").update(puzzleContentIdentity(data)).digest("hex");
 }
 
-function createCandidate(book: Book, seen: Set<string>,slot=0,attempt=0) {
+function createSingleCandidate(book: Book, seen: Set<string>,slot=0,attempt=0) {
  const engine=studioMetadata(book.generationSettings).engine as {type?:"word-search"|"maze"|"word-scramble"|"crossword"|"secret-code"|"sudoku"|"kakuro"|"nonogram"|"mirror-drawing"|"odd-one-out";version:number;seed:number;settings:WordSearchSettings|MazeSettings|ScrambleSettings|CrosswordSettings|SecretCodeSettings|SudokuSettings|KakuroSettings|NonogramSettings|MirrorSettings|OddSettings;visual?:{geometry:MirrorGeometry};snapshot?:{entries:Entry[]}}|undefined;
  if(engine?.version===1&&engine.type==="crossword"){try{const candidate=generateCrossword(engine.settings as CrosswordSettings,engine.snapshot!.entries,subSeed(engine.seed,slot,attempt));const fingerprint=hashGrid(candidate.data);return seen.has(fingerprint)?null:{...candidate,fingerprint};}catch{return null;}}
  if(engine?.version===1&&engine.type==="secret-code"){try{const candidate=generateSecretCode(engine.settings as SecretCodeSettings,engine.snapshot!.entries,subSeed(engine.seed,slot,attempt));const fingerprint=hashGrid(candidate.data);return seen.has(fingerprint)?null:{...candidate,fingerprint};}catch{return null;}}
@@ -77,6 +78,20 @@ function createCandidate(book: Book, seen: Set<string>,slot=0,attempt=0) {
   const difficultyScore=DifficultyScorer.calculateScore({gridSize:config.size,wordCount:words.length,minWordLength:Math.min(...words.map(w=>w.length)),maxWordLength:Math.max(...words.map(w=>w.length)),directions:new Set(placement.placedWords.map(w=>w.direction.name)).size,allowReverse:placement.placedWords.some(w=>w.direction.dr<0||w.direction.dc<0),overlap:config.overlap,vocabularyLevel:config.vocabularyLevel});
   return {data,answer,fingerprint,qualityScore:validation.score,difficultyScore};
 }
+function createCandidate(book:Book,seen:Set<string>,slot=0,attempt=0){
+ const mix=readMixed(studioMetadata(book.generationSettings).engine);
+ if(!mix)return createSingleCandidate(book,seen,slot,attempt);
+ const section=mix.sections[mixSchedule(mix)[slot]];
+ if(!section)return null;
+ const candidate=createSingleCandidate({...book,generationSettings:mergeStudio(book.generationSettings,{engine:section.recipe}) as Prisma.JsonValue},seen,slot,attempt);
+ return candidate?{...candidate,data:{...candidate.data,_studioMixSlot:slot}}:null;
+}
+function replacementSlot(book:Book,target:{position:number;puzzleVersion:{data:unknown}}){
+ const mix=readMixed(studioMetadata(book.generationSettings).engine);
+ if(!mix)return target.position;
+ if(!mixedSlotValid(mix,target.puzzleVersion.data))throw Error("Invalid mixed slot; original preserved");
+ return mixedSlot(target.puzzleVersion.data)!;
+}
 type Candidate=NonNullable<ReturnType<typeof createCandidate>>;
 
 async function persistCandidate(tx:Prisma.TransactionClient,candidate:Candidate,active:boolean){
@@ -100,8 +115,10 @@ async function assess(tx:Prisma.TransactionClient,bookId:string){
   const links=await tx.bookPuzzle.findMany({where:{bookId},include:{puzzle:true,puzzleVersion:true,solution:true}});
   const invalid=links.filter(link=>(link.puzzle.type!=="oddoneout"&&link.puzzle.type!=="mirrordrawing"&&link.puzzle.type!=="nonogram"&&link.puzzle.type!=="kakuro"&&link.puzzle.type!=="sudoku"&&link.puzzle.type!=="wordsearch"&&link.puzzle.type!=="maze"&&link.puzzle.type!=="wordscramble"&&link.puzzle.type!=="crossword"&&link.puzzle.type!=="secretcode")||link.puzzleVersion.puzzleId!==link.puzzleId||link.solution?.isValid===false||validatePuzzleContent(link.puzzleVersion.data,link.solution?.data).length>0).length;
   const unique=new Set(links.map(link=>hashGrid(link.puzzleVersion.data))).size;
+  const book=await tx.book.findUniqueOrThrow({where:{id:bookId},select:{generationSettings:true}}),mix=readMixed(studioMetadata(book.generationSettings).engine);
+  const mixedInvalid=mix?mixedIntegrity(mix,links.map(l=>l.puzzleVersion.data)):0;
   const mean=links.length?links.reduce((sum,link)=>sum+Number(link.puzzle.qualityScore??0),0)/links.length:0;
-  return {count:links.length,invalid:invalid+(links.length-unique),mean};
+  return {count:links.length,invalid:invalid+(links.length-unique)+mixedInvalid,mean};
 }
 
 export class GenerationService {
@@ -118,7 +135,9 @@ export class GenerationService {
     result.generatedPuzzles=initial.length;
     if(book.status!=="generating"||jobId&&!await prisma.generationJob.findFirst({where:{id:jobId,bookId,status:"running"}}))return result;
     const seen=new Set(initial.map(p=>hashGrid(p.puzzleVersion.data)));
-    for(let i=initial.length;i<book.puzzleCount;i++){
+    const mix=readMixed(studioMetadata(book.generationSettings).engine);
+    const slots=mix?missingMixedSlots(mix,initial.map(p=>p.puzzleVersion.data)):Array.from({length:Math.max(0,book.puzzleCount-initial.length)},(_,i)=>initial.length+i);
+    for(const i of slots){
       let added=false, stopped=false;
       let rejected=0;
       for(let attempt=0;attempt<12;attempt++){
@@ -132,6 +151,7 @@ export class GenerationService {
           const links=await tx.bookPuzzle.findMany({where:{bookId},include:{puzzleVersion:true},orderBy:{position:"desc"}});
           if(links.length>=current.puzzleCount)return "full";
           if(links.some(link=>hashGrid(link.puzzleVersion.data)===candidate.fingerprint))return "duplicate";
+          if(mix&&(!mixedSlotValid(mix,candidate.data)||links.some(link=>mixedSlot(link.puzzleVersion.data)===i)))return "stopped";
           const link=await saveCandidate(tx,bookId,candidate,links.length?links[0].position+1:0);
           if(jobId){await tx.generationJob.update({where:{id:jobId},data:{generatedCount:links.length+1,validCount:links.length+1,rejectedCount:{increment:rejected}}});await tx.generationAttempt.create({data:{generationJobId:jobId,puzzleId:link.puzzleId,attemptNumber:attempt+1,status:"accepted",error:rejected?rejected+" earlier attempts rejected":null}});}
           await tx.book.update({where:{id:bookId},data:{updatedAt:new Date()}});
@@ -169,7 +189,7 @@ export class GenerationService {
     if(!target)throw new Error("Puzzle unavailable");
     const seen=new Set(links.map(link=>hashGrid(link.puzzleVersion.data)));
     let candidate:Candidate|null=null;
-    for(let i=0;i<12&&!candidate;i++)candidate=createCandidate(book,seen,target.position,i+100);
+    for(let i=0;i<12&&!candidate;i++)candidate=createCandidate(book,seen,replacementSlot(book,target),i+100);
     if(!candidate)throw new Error("No valid replacement found; original preserved");
     const replacement=candidate;
     return withOwnedBookLock(bookId,userId,async tx=>{
@@ -193,7 +213,7 @@ export class GenerationService {
     if(!target)throw new Error("Puzzle not found in this book");
     const seen=new Set(links.map(link=>hashGrid(link.puzzleVersion.data)));
     let candidate:Candidate|null=null;
-    for(let i=0;i<12&&!candidate;i++)candidate=createCandidate(book,seen,target.position,i+100);
+    for(let i=0;i<12&&!candidate;i++)candidate=createCandidate(book,seen,replacementSlot(book,target),i+100);
     if(!candidate)throw new Error("Could not produce a unique valid replacement puzzle");
     const replacement=candidate;
     const updated=await withOwnedBookLock(bookId,userId,async tx=>{

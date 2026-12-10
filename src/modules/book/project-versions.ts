@@ -1,7 +1,8 @@
+import {readMixed,mixedSlot,mixedSlotValid,mixedIntegrity} from "@/lib/mixed-book";
 import {prisma} from "@/lib/prisma";
 import {withOwnedBookLock} from "./book-lock";
 import {ProjectConflict,ProjectMissing} from "./project.service";
-import {editableStatus} from "@/lib/project-contract";
+import {editableStatus,studioMetadata} from "@/lib/project-contract";
 import {validatePuzzleContent,isCompleteBook,puzzleContentIdentity} from "@/lib/book-integrity";
 import {SolutionGenerator} from "@/modules/puzzle/solution-generator";
 import type {Prisma} from "@prisma/client";
@@ -37,6 +38,8 @@ export async function changeVersion(owner:string,bookId:string,linkId:string,inp
  const version=input.action==="accept"&&candidate?.newPuzzleId?await tx.puzzleVersion.findFirst({where:{puzzleId:candidate.newPuzzleId},include:{puzzle:true},orderBy:{versionNumber:"desc"}}):input.action==="restore"?versions.find(v=>v.id===input.id):null;
  if(!version)throw new ProjectConflict("Version unavailable");
  if(version.id===link.puzzleVersionId)return;
+ const mix=readMixed(studioMetadata(b.generationSettings).engine);
+ if(mix&&(!mixedSlotValid(mix,version.data)||mixedSlot(version.data)!==mixedSlot(link.puzzleVersion.data)))throw new ProjectConflict("Replacement must preserve the planned puzzle type and slot");
  const answer=answerFor(version.data);if(!answer)throw new ProjectConflict("Historical answer cannot be verified; existing puzzle preserved");
  const others=await tx.bookPuzzle.findMany({where:{bookId,id:{not:linkId}},include:{puzzleVersion:true}});
  if(others.some(p=>gridKey(p.puzzleVersion.data)===gridKey(version.data)))throw new ProjectConflict("Duplicate grid; existing puzzle preserved");
@@ -46,7 +49,7 @@ export async function changeVersion(owner:string,bookId:string,linkId:string,inp
  if(candidate)await tx.regenerationRequest.update({where:{id:candidate.id},data:{status:"completed",processedAt:new Date()}});
  else await tx.regenerationRequest.create({data:{bookId,puzzleId:link.puzzleId,newPuzzleId:version.puzzleId,reason:"studio:"+linkId+":"+link.puzzleVersionId,status:"completed",processedAt:new Date()}});
  const all=await tx.bookPuzzle.findMany({where:{bookId},include:{puzzleVersion:true,solution:true}});
- const invalid=all.filter(p=>p.puzzleId!==p.puzzleVersion.puzzleId||p.solution?.isValid===false||validatePuzzleContent(p.puzzleVersion.data,p.solution?.data).length>0).length+all.length-new Set(all.map(p=>gridKey(p.puzzleVersion.data))).size;
+ const invalid=all.filter(p=>p.puzzleId!==p.puzzleVersion.puzzleId||p.solution?.isValid===false||validatePuzzleContent(p.puzzleVersion.data,p.solution?.data).length>0).length+all.length-new Set(all.map(p=>gridKey(p.puzzleVersion.data))).size+(mix?mixedIntegrity(mix,all.map(p=>p.puzzleVersion.data)):0);
  await tx.book.update({where:{id:bookId},data:{status:isCompleteBook(b.puzzleCount,all.length,invalid)?"ready":"failed"}});
  });
  const {QualityReportService}=await import("@/modules/quality/quality-report.service");await QualityReportService.generateReport(bookId).catch(()=>null);
