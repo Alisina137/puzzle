@@ -14,3 +14,5 @@ Baseline: Phase 13 merged after successful full CI and mixed-book browser accept
 - Quality UI distinguishes real regeneration from manual review, prompts before regeneration, reports failed refresh instead of false success, and wraps controls on small screens.
 - Unknown engine identifiers and malformed puzzle/answer payloads fail closed. Mixed generation stops at an unfillable planned slot rather than appending later slots out of order; existing accepted puzzles remain intact.
 - Added 30-puzzle, 61-page mixed print benchmark with independently verified solutions and measured generation/composition/render timings. Results are advisory until CI runs; no machine-independent latency claim.
+
+- Extended isolated mixed-book browser acceptance with current quality details, stable recommendation IDs, anonymous denial, invalid solution export blocking, legacy export rejection, mobile quality view, targeted repair and retained version history. Direct regeneration records the studio version relationship. No live data is modified by this test.

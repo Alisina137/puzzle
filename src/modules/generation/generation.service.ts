@@ -224,7 +224,7 @@ export class GenerationService {
       const others=await tx.bookPuzzle.findMany({where:{bookId},include:{puzzleVersion:true}});
       if(others.some(p=>hashGrid(p.puzzleVersion.data)===replacement.fingerprint))throw new Error("Replacement is not unique; retry");
       const newLink=await saveCandidate(tx,bookId,replacement,link.position,link.id);
-      await tx.regenerationRequest.create({data:{bookId,puzzleId:target.puzzleId,reason:"User requested regeneration",status:"completed",processedAt:new Date(),newPuzzleId:newLink.puzzleId}});
+      await tx.regenerationRequest.create({data:{bookId,puzzleId:target.puzzleId,reason:"studio:"+link.id+":"+link.puzzleVersionId,status:"completed",processedAt:new Date(),newPuzzleId:newLink.puzzleId}});
       const state=await assess(tx,bookId);
       await tx.book.update({where:{id:bookId},data:{status:isCompleteBook(current.puzzleCount,state.count,state.invalid)?"ready":"failed",qualityScore:Math.round(state.mean)}});
       return tx.bookPuzzle.findUniqueOrThrow({where:{id:newLink.id},include:{puzzle:true,puzzleVersion:true,solution:true}});

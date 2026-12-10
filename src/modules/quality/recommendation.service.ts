@@ -355,7 +355,7 @@ export class RecommendationService {
       }
 
       return {
-        success: true,
+        success: appliedCount===criticalRecommendations.length,
         message: `Applied ${appliedCount} of ${criticalRecommendations.length} critical fixes.`,
         applied: appliedCount,
       };
