@@ -1,5 +1,5 @@
 import type {CoverSpec,WrapDimensions} from "@/lib/cover-contract";
-import {readableColors,audienceLabel,puzzleNames,type CoverFacts,type Design} from "@/lib/smart-cover";
+import {readableColors,audienceLabel,puzzleNames,contrast,type CoverFacts,type Design} from "@/lib/smart-cover";
 import type {RenderBlock,LayoutPlan} from "@/lib/composer-contract";
 import {drawPuzzleBlock,fontBytes} from "./composer";
 import PDFDocument from "pdfkit";
@@ -33,15 +33,15 @@ function badge(doc:PDFKit.PDFDocument,text:string,kind:Design["badge"],r:Region,
  const plain=kind==="text"||kind==="outline";let size=Math.min(14,h*.30);doc.font(font).fontSize(size);
  const usable=kind==="triangle"?w*.46:w*.76;while(doc.widthOfString(text)>usable&&size>6){size-=.5;doc.fontSize(size);}
  if(doc.widthOfString(text)>usable){doc.restore();throw Error("Cover badge does not fit; choose a different badge.");}
- doc.fillColor(plain?fg:((parseInt(accent.slice(1,3),16)*.299+parseInt(accent.slice(3,5),16)*.587+parseInt(accent.slice(5,7),16)*.114)>145?"#17202a":"#ffffff")).text(text,cx-doc.widthOfString(text)/2,cy-doc.currentLineHeight()/2+(kind==="triangle"?h*.19:0),{lineBreak:false});doc.restore();
+ doc.fillColor(plain?fg:(contrast(accent,"#000000")>=4.5?"#000000":"#ffffff")).text(text,cx-doc.widthOfString(text)/2,cy-doc.currentLineHeight()/2+(kind==="triangle"?h*.19:0),{lineBreak:false});doc.restore();
 }
 export function smartPlan(spec:CoverSpec,width:number,height:number,content:CoverContent,wrap?:WrapDimensions){
  const d=spec.design;if(!d)throw Error("Cover design is missing");const f=content.facts,colors=readableColors(d,f),w=wrap?.trimWidth??width,h=wrap?.trimHeight??height,ox=wrap?.frontX??0,oy=wrap?.bleed??0;
  const playful=d.family==="illustrated-adventure"||d.family==="colorful-activity",premium=["modern-minimalist","premium-geometric","elite-challenge"].includes(d.family),safe=.075,lines:Line[]=[],font=fontBytes(),doc=new PDFDocument({autoFirstPage:false});doc.resume();
  const ref=d.mode==="reference"&&d.reference?.preserve.includes("layout")&&d.reference.match!=="loose"?d.reference:undefined;
  const region=(r:Region)=>({x:ox+r.x*w,y:oy+r.y*h,w:r.w*w,h:r.h*h});
- const titleRegion=region(ref?.title??{x:safe,y:playful?.12:premium?.17:.15,w:1-safe*2,h:playful?.20:.27});
- const visualRegion=region(ref?.visual??{x:playful?.11:.12,y:playful?.43:.48,w:playful?.78:.76,h:playful?.42:.32});
+ const titleRegion=region(ref?.title??{x:safe,y:playful?.12:premium?.15:d.family==="high-readability"?.125:.14,w:1-safe*2,h:playful?.20:.27});
+ const visualRegion=region(ref?.visual??{x:playful?.085:d.variant%3===2?.075:.12,y:playful?.43:.48,w:playful?.83:d.variant%3===2?.85:.76,h:playful?.42:.32});
  const add=(text:string,r:Region,preferred:number,min:number,fontStyle:Line["font"],align:Line["align"])=>{if(!text)return;let size=preferred;let height=0;while(size>=min){fontFor(doc,fontStyle,font).fontSize(size);height=doc.heightOfString(text,{width:r.w,align});if(height<=r.h&&text.split(/\s+/).every(t=>doc.widthOfString(t)<=r.w))break;size--;}if(size<min)throw Error("Cover text does not fit; shorten text or change layout.");lines.push({text,x:r.x,y:r.y,width:r.w,size,align,font:fontStyle,height});};
  try{const align=ref&&d.reference?.preserve.includes("typography")?ref.align:spec.align;
  add([d.series,d.showAudience?audienceLabel(f.audience):"",d.showDifficulty?f.difficulty:""].filter(Boolean).join(" · ").toUpperCase(),region({x:safe,y:.06,w:.85,h:.05}),Math.min(15,w*.035),9,"sans",align);
@@ -58,7 +58,7 @@ export async function renderSmartCover(spec:CoverSpec,width:number,height:number
  const p=smartPlan(spec,width,height,content,wrap),font=fontBytes(),doc=new PDFDocument({autoFirstPage:false,margin:0,info:{Title:spec.title}}),chunks:Buffer[]=[];
  const complete=new Promise<Buffer>((resolve,reject)=>{doc.on("data",c=>chunks.push(c));doc.on("end",()=>resolve(Buffer.concat(chunks)));doc.on("error",reject)});
  try{doc.addPage({size:[width,height],margin:0});doc.rect(0,0,width,height).fill(p.colors.bg);const {x,y,w,h}=p.front,d=p.design,f=p.facts,v=p.visualRegion;
- if(p.playful){doc.save().rect(x,y,w,h).clip();doc.circle(x+w*.08,y+h*.36,w*.20).fill(p.colors.accent);doc.circle(x+w*.97,y+h*.82,w*.24).fill(p.colors.accent);doc.restore();}
+ if(p.playful){doc.save().rect(x,y,w,h).clip();doc.opacity(.16);themeArt(doc,f.theme,x-w*.12,y+h*.29,w*.72,h*.52,p.colors.accent,p.colors.bg,p.colors.fg,true);doc.opacity(.15);themeArt(doc,f.theme,x+w*.53,y+h*.32,w*.56,h*.57,p.colors.accent,p.colors.bg,p.colors.fg,true);doc.opacity(1);doc.circle(x+w*.025,y+h*.39,w*.09).fill(p.colors.accent);doc.circle(x+w*.985,y+h*.80,w*.11).fill(p.colors.accent);doc.restore();}
  else if(d.family==="premium-geometric"){doc.rect(x+w*.035,y+h*.035,w*.93,h*.93).strokeColor(p.colors.accent).lineWidth(1).stroke();}
  else if(d.family==="elite-challenge"||d.family==="contemporary-graphic"){doc.rect(x+w*.075,y+h*.105,w*.85,3).fill(p.colors.accent);}
  else if(d.family==="thematic-editorial"||d.family==="high-readability")doc.rect(x+w*.075,y+h*.105,w*.85,.8).fill(p.colors.accent);
@@ -66,7 +66,7 @@ export async function renderSmartCover(spec:CoverSpec,width:number,height:number
  const artW=spec.art==="none"&&!content.artwork?0:v.w*artShare;
  if(artW>8){if(content.artwork){const a=content.artwork,ah=v.h*.65,scale=Math.min(artW/a.width,ah/a.height);if(wrap&&72/scale<300)throw Error("Artwork resolution below 300 DPI at print size; select a larger image or reduce its size.");doc.image(a.png,v.x+v.w-artW,v.y+v.h*.16,{fit:[artW,ah],align:"center",valign:"center"});}else themeArt(doc,f.theme,v.x+v.w-artW,v.y+v.h*.16,artW,v.h*.65,p.colors.accent,p.colors.bg,p.colors.fg,p.playful);}
  const samples=content.visuals.slice(0,d.composition==="modular"?4:1),area={x:v.x,y:v.y,w:v.w-artW-4,h:v.h};
- if(samples.length){const cols=samples.length>1?2:1,rows=Math.ceil(samples.length/cols);for(let i=0;i<samples.length;i++){const sample=samples[i],b=sample.block,box={x:area.x+i%cols*area.w/cols,y:area.y+Math.floor(i/cols)*area.h/rows,w:area.w/cols-5,h:area.h/rows-5};const scale=Math.min(box.w/b.box.w,box.h/b.box.h),drawX=box.x+(box.w-b.box.w*scale)/2,drawY=box.y+(box.h-b.box.h*scale)/2;doc.save().roundedRect(box.x,box.y,box.w,box.h,5).fill("#ffffff");doc.rect(box.x,box.y,box.w,box.h).clip().translate(drawX-b.box.x*scale,drawY-b.box.y*scale).scale(scale);doc.font(font).fillColor("#17202a").strokeColor("#17202a").lineWidth(sample.layout.line);drawPuzzleBlock(doc,b,sample.layout);doc.restore();}}
+ if(samples.length){const cols=samples.length>1?2:1,rows=Math.ceil(samples.length/cols);for(let i=0;i<samples.length;i++){const sample=samples[i],b=sample.block,box={x:area.x+i%cols*area.w/cols,y:area.y+Math.floor(i/cols)*area.h/rows,w:area.w/cols-5,h:area.h/rows-5};const cropW=b.box.w;const gridEnd=b.gridY+b.grid.length*b.cell;const end=b.crossword?b.crossword.clueY+b.crossword.clues.length*b.crossword.clueStep:b.scramble?b.gridY+b.scramble.rows.length*b.scramble.rowHeight:b.secretCode?b.gridY+30+b.secretCode.rows.length*b.secretCode.rowHeight:gridEnd;const cropH=Math.max(40,Math.min(b.box.h,end-b.box.y+12));const scale=Math.min(box.w/cropW,box.h/cropH),drawX=box.x+(box.w-cropW*scale)/2,drawY=box.y+(box.h-cropH*scale)/2;doc.save().roundedRect(box.x,box.y,box.w,box.h,5).fill("#ffffff");doc.rect(box.x,box.y,box.w,box.h).clip().translate(drawX-b.box.x*scale,drawY-b.box.y*scale).scale(scale);doc.font(font).fillColor("#17202a").strokeColor("#17202a").lineWidth(sample.layout.line);drawPuzzleBlock(doc,b,sample.layout);doc.restore();}}
  else if(artW===0)themeArt(doc,f.theme,v.x,v.y,v.w,v.h,p.colors.accent,p.colors.bg,p.colors.fg,p.playful);
  const badgeY=y+h*.85,badgeH=h*.06,bw=w*.37;
  if(f.verified){badge(doc,String(f.count)+" PUZZLES",d.badge,{x:x+w*.075,y:badgeY,w:bw,h:badgeH},p.colors.fg,p.colors.accent,font);badge(doc,f.specification,d.specBadge,{x:x+w*.555,y:badgeY,w:bw,h:badgeH},p.colors.fg,p.colors.accent,font);}
