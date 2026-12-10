@@ -92,6 +92,32 @@ try{
  const coverUrl=url+"/cover",details=await api(coverUrl);assert.equal(details.facts.verified,true);assert.equal(details.facts.count,10);assert.equal(details.facts.specification,"10 types");assert.ok(details.visualTypes.length>=3);
  const beforeContent=(await load()).bookPuzzles.map(p=>p.puzzleVersionId);
  await page.goto(origin+"/projects/"+project.id);await page.getByRole("link",{name:"Cover",exact:true}).click();await page.getByRole("heading",{name:"Cover and marketing"}).waitFor();await page.getByRole("button",{name:"Validate and preview"}).click();await page.getByAltText("Actual rendered cover preview").waitFor();assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),"Cover phone width overflow");await page.screenshot({path:path.join(shots,"p15-smart-cover-phone.png"),fullPage:true});
+ // Regression: exercise actual UI actions rather than only calling export APIs.
+ await page.getByRole("button",{name:"Change palette variation",exact:true}).click();
+ await page.getByText("Unsaved design changes",{exact:true}).waitFor();
+ assert.equal(await page.getByRole("button",{name:"Save cover",exact:true}).isEnabled(),true);
+ assert.equal(await page.getByRole("button",{name:"Export front PDF",exact:true}).isEnabled(),true);
+ await page.getByRole("button",{name:"Export front PDF",exact:true}).click();
+ await page.getByText("Verified file saved to cover downloads.",{exact:true}).waitFor({timeout:65000});
+ const afterVariation=await api(coverUrl);
+ assert.notEqual(afterVariation.spec.design.variant,details.spec.design.variant);
+ assert.ok(afterVariation.assets.some(a=>a.name==="front.pdf"&&a.available));
+ await page.getByRole("button",{name:"Back cover",exact:true}).click();
+ await page.getByRole("button",{name:"Validate and preview",exact:true}).click();
+ await page.getByAltText("Actual rendered cover preview").waitFor();
+ await page.getByRole("button",{name:"Export back PDF",exact:true}).click();
+ await page.getByText("Verified file saved to cover downloads.",{exact:true}).waitFor({timeout:65000});
+ await page.getByRole("button",{name:"Digital front",exact:true}).click();
+ await page.getByRole("button",{name:"Export PNG",exact:true}).click();
+ await page.getByText("Verified file saved to cover downloads.",{exact:true}).waitFor({timeout:65000});
+ await page.getByRole("button",{name:"Export JPEG",exact:true}).click();
+ await page.getByText("Verified file saved to cover downloads.",{exact:true}).waitFor({timeout:65000});
+ await page.getByRole("button",{name:"Marketing ZIP",exact:true}).click();
+ await page.getByText("Select a completed interior and 3–5 puzzle pages.",{exact:true}).waitFor();
+ assert.equal(await page.getByRole("button",{name:"Export marketing ZIP",exact:true}).isDisabled(),true);
+ await page.getByRole("button",{name:"Digital front",exact:true}).click();
+ console.log("PASS cover interaction regression: variation, save-on-export, actual front/back/PNG/JPEG actions and marketing prerequisites");
+
  const image=await api(coverUrl,{method:"POST",data:{action:"preview",spec:details.spec}}),png=Buffer.from(image.previewPng,"base64");assert.equal(Math.max(...Object.values(pngSize(png))),1200);
  await page.getByLabel("Reference file (optional)").setInputFiles({name:"own-cover.png",mimeType:"image/png",buffer:png});await page.getByText("own-cover.png",{exact:true}).waitFor();await page.getByRole("button",{name:"Validate and preview"}).click();await page.getByAltText("Actual rendered cover preview").waitFor();await page.getByRole("button",{name:"Save cover",exact:true}).click();await page.getByText("Cover recipe saved.",{exact:true}).waitFor();const refSaved=await api(coverUrl);assert.equal(refSaved.spec.design.mode,"reference");assert.ok(refSaved.history.length>=1);
  await page.setViewportSize({width:1440,height:900});await page.screenshot({path:path.join(shots,"p15-reference-cover.png"),fullPage:true});
