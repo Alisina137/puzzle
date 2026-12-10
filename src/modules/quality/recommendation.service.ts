@@ -1,3 +1,5 @@
+import {createHash} from "node:crypto";
+import {studioMetadata} from "@/lib/project-contract";
 import { prisma } from "@/lib/prisma";
 import { QualityReportService } from "./quality-report.service";
 
@@ -71,7 +73,7 @@ export class RecommendationService {
         metadata?: any
       ) => {
         recommendations.push({
-          id: `rec-${Date.now()}-${recommendations.length}`,
+          id: "rec-"+createHash("sha256").update(JSON.stringify([bookId,book.updatedAt.toISOString(),type,severity,title,puzzleId??null,metadata??null])).digest("hex").slice(0,32),
           type,
           severity,
           title,
@@ -133,7 +135,7 @@ export class RecommendationService {
 
       // Check difficulty consistency
       if (report.difficultyConsistency < 50 && book.puzzleCount > 1) {
-        const targetLabel = book.difficultyLevel || "Medium";
+        const targetLabel = (studioMetadata(book.generationSettings).engine as {type?:string}|undefined)?.type==="mixed"?"individual section presets":book.difficultyLevel || "Medium";
         addRecommendation(
           "adjust",
           "warning",
@@ -259,6 +261,7 @@ export class RecommendationService {
         };
       }
 
+      if(puzzleId&&recommendation.puzzleId!==puzzleId)return {success:false,message:"Recommendation target changed; refresh"};
       // Handle different recommendation types
       switch (recommendation.type) {
         case "regenerate":
@@ -269,27 +272,27 @@ export class RecommendationService {
   }
             return {
               success: true,
-              message: "Puzzle regeneration started. Please check back in a moment.",
+              message: "Puzzle regenerated and validated.",
             };
           } else {
             // Regenerate all problem puzzles
-            await this.regenerateProblemPuzzles(bookId);
+            const regenerated=await this.regenerateProblemPuzzles(bookId);
             return {
-              success: true,
-              message: "All problem puzzles queued for regeneration.",
+              success: regenerated>0,
+              message: regenerated+" problem puzzles regenerated and validated.",
             };
           }
 
         case "adjust":
           return {
-            success: true,
-            message: "Adjustment queued. Please regenerate the book to apply changes.",
+            success: false,
+            message: "Review the frozen settings and regenerate manually; no adjustment was made.",
           };
 
         case "review":
           return {
-            success: true,
-            message: "Issue marked for review. Please make adjustments manually.",
+            success: false,
+            message: "Manual review required; no records were modified.",
           };
 
         case "info":
@@ -385,31 +388,12 @@ export class RecommendationService {
   /**
    * Regenerate all problem puzzles in a book
    */
-  private static async regenerateProblemPuzzles(bookId: string): Promise<void> {
+  private static async regenerateProblemPuzzles(bookId: string): Promise<number> {
     try {
-      // Get all puzzles that need regeneration
-      const bookPuzzles = await prisma.bookPuzzle.findMany({
-        where: { bookId },
-        include: {
-          puzzle: true,
-        },
-      });
-
-      let regeneratedCount = 0;
-      for (const bookPuzzle of bookPuzzles) {
-        const puzzle = bookPuzzle.puzzle;
-        // Check if puzzle needs regeneration
-       const qualityScoreNum = puzzle.qualityScore ? Number(puzzle.qualityScore) : 0;
-if (
-  puzzle.validationStatus === "needs_regeneration" ||
-  qualityScoreNum < 70
-) {
-          await this.regeneratePuzzle(bookId, puzzle.id);
-          regeneratedCount++;
-        }
-      }
-
-      console.log(`[RecommendationService] Queued regeneration for ${regeneratedCount} puzzles in book ${bookId}`);
+      const report=await QualityReportService.getReport(bookId);if(!report)throw Error("Current quality report unavailable");
+      let regeneratedCount=0;
+      for(const detail of report.details??[]){if(detail.status!=="error")continue;await this.regeneratePuzzle(bookId,detail.puzzleId);regeneratedCount++;}
+      return regeneratedCount;
     } catch (error) {
       console.error(`[RecommendationService] Error regenerating problem puzzles for ${bookId}:`, error);
       throw error;
