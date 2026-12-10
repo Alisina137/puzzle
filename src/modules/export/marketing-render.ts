@@ -1,0 +1,28 @@
+import {execFile} from "node:child_process";
+import {promisify} from "node:util";
+import {mkdtemp,writeFile,readFile,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import path from "node:path";
+import {createHash} from "node:crypto";
+const exec=promisify(execFile);
+export const sha=(b:Buffer)=>createHash("sha256").update(b).digest("hex");
+export function pngSize(b:Buffer){if(b.length<33||!b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))||b.toString("ascii",12,16)!=="IHDR")throw Error("Invalid PNG");const width=b.readUInt32BE(16),height=b.readUInt32BE(20);if(!width||!height||width>2400||height>2400)throw Error("Unexpected PNG dimensions");return {width,height};}
+export async function rasterPage(pdf:Buffer,page:number,longEdge:number){
+ if(![1200,1800,2400].includes(longEdge)||!Number.isInteger(page)||page<1||page>800||pdf.length>64*1024*1024)throw Error("Invalid raster request");
+ const dir=await mkdtemp(path.join(tmpdir(),"puzzle-cover-"));
+ try{const input=path.join(dir,"source.pdf"),out=path.join(dir,"page");await writeFile(input,pdf,{flag:"wx"});
+ try{await exec(process.env.PUZZLE_PDFTOPPM||"pdftoppm",["-f",String(page),"-l",String(page),"-singlefile","-scale-to",String(longEdge),"-png",input,out],{timeout:30000,maxBuffer:1024*1024,windowsHide:true});}catch{throw Error("PNG renderer unavailable or failed. Install Poppler pdftoppm and set PUZZLE_PDFTOPPM if needed.");}
+ const b=await readFile(out+".png"),d=pngSize(b);if(Math.max(d.width,d.height)!==longEdge||b.length>24*1024*1024)throw Error("Rendered image dimensions do not match request");return b;
+ }finally{await rm(dir,{recursive:true,force:true});}
+}
+function crc32(b:Buffer){let c=0xffffffff;for(const v of b){c^=v;for(let k=0;k<8;k++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^0xffffffff)>>>0;}
+export function zipFiles(files:{name:string;buffer:Buffer}[]){
+ if(!files.length||files.length>10||new Set(files.map(f=>f.name)).size!==files.length)throw Error("Invalid ZIP entries");
+ const local:Buffer[]=[],central:Buffer[]=[];let offset=0;
+ for(const f of files){if(!/^[a-z0-9][a-z0-9.-]{0,100}$/.test(f.name)||f.name.includes("..")||f.buffer.length>24*1024*1024)throw Error("Unsafe ZIP entry");const n=Buffer.from(f.name),crc=crc32(f.buffer),l=Buffer.alloc(30),c=Buffer.alloc(46);
+ l.writeUInt32LE(0x04034b50);l.writeUInt16LE(20,4);l.writeUInt16LE(33,12);l.writeUInt32LE(crc,14);l.writeUInt32LE(f.buffer.length,18);l.writeUInt32LE(f.buffer.length,22);l.writeUInt16LE(n.length,26);
+ c.writeUInt32LE(0x02014b50);c.writeUInt16LE(20,4);c.writeUInt16LE(20,6);c.writeUInt16LE(33,14);c.writeUInt32LE(crc,16);c.writeUInt32LE(f.buffer.length,20);c.writeUInt32LE(f.buffer.length,24);c.writeUInt16LE(n.length,28);c.writeUInt32LE(offset,42);
+ local.push(l,n,f.buffer);central.push(c,n);offset+=l.length+n.length+f.buffer.length;
+ }
+ if(offset>96*1024*1024)throw Error("Marketing ZIP too large");const cd=Buffer.concat(central),end=Buffer.alloc(22);end.writeUInt32LE(0x06054b50);end.writeUInt16LE(files.length,8);end.writeUInt16LE(files.length,10);end.writeUInt32LE(cd.length,12);end.writeUInt32LE(offset,16);return Buffer.concat([...local,cd,end]);
+}
