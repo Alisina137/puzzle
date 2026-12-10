@@ -14,7 +14,7 @@ const source=path.resolve(process.env.STORAGE_PATH||"");assert.equal(source,path
 const scratch=await mkdtemp(path.join(tmpdir(),"puzzle-release-artifacts-")),restored=path.join(scratch,"restored"),backup=path.join(scratch,"backup"),dbClient=new PrismaClient();
 try{
  const bundles=await dbClient.productionBundle.findMany({where:{status:"completed"},orderBy:{createdAt:"desc"}}),bundle=bundles.find(b=>b.manifest?.files?.length===20);assert.ok(bundle,"20-file release bundle missing");
- const selected=bundle.manifest.files,interior=await dbClient.export.findUniqueOrThrow({where:{id:selected.find(f=>f.kind==="interior").exportId}}),cover=await dbClient.export.findUniqueOrThrow({where:{id:selected.find(f=>f.kind==="cover").exportId}});
+ const selected=bundle.manifest.files,interior=await dbClient.export.findUniqueOrThrow({where:{id:selected.filter(f=>f.kind==="interior")[1].exportId}}),cover=await dbClient.export.findUniqueOrThrow({where:{id:selected.find(f=>f.kind==="cover").exportId}});
  const marketing=await dbClient.export.findFirst({where:{format:"cover-asset",status:"completed",options:{path:["kind"],equals:"marketing"}}});assert.ok(marketing);
  const studioFile=interior.options.files.find(f=>f.kind==="interior");
  const entries=[

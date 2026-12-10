@@ -33,6 +33,8 @@ try {
   // Verify the same relations used by the books API, without printing records.
   const sample = await prisma.book.findFirst({ include: { bookPuzzles: { select: { id: true } }, qualityReport: true } });
   console.log("Book library query: PASS" + (sample ? "" : " (empty database)"));
+  await Promise.all([prisma.productionRecipe.count(),prisma.productionBatch.count(),prisma.productionChild.count(),prisma.productionBundle.count()]);
+  console.log("Production schema query: PASS");
 } catch (error) {
   failed = true;
   console.log("PostgreSQL/library query: FAIL [" + safeErrorCode(error) + "]");
