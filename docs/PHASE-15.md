@@ -1,0 +1,3 @@
+# Phase 15 — Cover builder and marketing asset exports (in progress)
+
+Scope: three template presets, digital front cover, separate KDP paperback wrap bound to completed print interior, real raster sample pages and marketing ZIP. No auto-listing, no freeform image uploads, no new hosted services. Original built-in vector motifs only initially; licensed custom image workflow remains outstanding. KDP profile limited to black ink white/cream paper, conservative 80-page spine threshold and calculator confirmation. Official rules checked 2026-12-10: https://kdp.amazon.com/en_US/help/topic/G201953020 ; https://kdp.amazon.com/en_US/help/topic/G5HDYGP4BXLX4RUW ; https://kdp.amazon.com/cover-templates . No guarantee of publisher acceptance.
