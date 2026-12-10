@@ -9,7 +9,7 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     services:
       postgres:
         image: postgres:15-alpine
@@ -90,7 +90,7 @@ jobs:
           node --import tsx scripts/phase11-browser.mjs
           node --import tsx scripts/phase12-browser.mjs
           node --import tsx scripts/phase13-browser.mjs
-          node --import tsx scripts/phase16-browser.mjs
+          PUZZLE_RELEASE_ACCEPTANCE=1 node --import tsx scripts/phase16-browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
