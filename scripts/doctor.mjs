@@ -4,6 +4,7 @@ import {lookup} from "node:dns/promises";
 import net from "node:net";
 import { PrismaClient } from "@prisma/client";
 import Redis from "ioredis";
+import {execFileSync} from "node:child_process";
 
 let failed = false;
 function code(error) {
@@ -56,4 +57,5 @@ try {
 } finally {
   redis?.disconnect();
 }
+try{execFileSync(process.env.PUZZLE_PDFTOPPM?.trim().replace(/^"|"$/g,"")||"pdftoppm",["-v"],{timeout:3000,stdio:"ignore",windowsHide:true});console.log("Cover image renderer (Poppler): PASS");}catch{console.log("Cover image renderer (Poppler): NOT FOUND OR UNAVAILABLE — PDF preview/export still available; PNG/JPEG and marketing ZIP require pdftoppm. Set PUZZLE_PDFTOPPM if needed.");}
 if (failed) process.exitCode = 1;

@@ -8,6 +8,10 @@ import {tmpdir} from "node:os";
 import path from "node:path";
 import {createHash} from "node:crypto";
 const exec=promisify(execFile);
+export const rasterizerHelp="PNG/JPEG and marketing ZIP require local Poppler pdftoppm. Install Poppler or set PUZZLE_PDFTOPPM to its executable path, then restart the local server. PDF preview and export do not require it.";
+function rasterizerExecutable(){return process.env.PUZZLE_PDFTOPPM?.trim().replace(/^"|"$/g,"")||"pdftoppm";}
+export async function rasterizerReady(){try{await exec(rasterizerExecutable(),["-v"],{timeout:3000,maxBuffer:65536,windowsHide:true});return true;}catch{return false;}}
+export async function previewArtifact(pdf:Buffer,raster=rasterPage){try{return {previewPng:(await raster(pdf,1,1200)).toString("base64"),previewPdf:null,rendererWarning:null};}catch{return {previewPng:null,previewPdf:pdf.toString("base64"),rendererWarning:"Image rendering unavailable. Showing the actual PDF instead. "+rasterizerHelp};}}
 export const sha=(b:Buffer)=>createHash("sha256").update(b).digest("hex");
 export function pngSize(b:Buffer,maxEdge=2400){if(b.length<33||!b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))||b.toString("ascii",12,16)!=="IHDR")throw Error("Invalid PNG");const width=b.readUInt32BE(16),height=b.readUInt32BE(20);if(!width||!height||width>maxEdge||height>maxEdge)throw Error("Unexpected PNG dimensions");return {width,height};}
 export function jpegSize(b:Buffer){if(b.length<16||b[0]!==255||b[1]!==216||b[b.length-2]!==255||b[b.length-1]!==217)throw Error("Invalid JPEG");let i=2;while(i+4<b.length){if(b[i++]!==255)throw Error("Invalid JPEG marker");while(b[i]===255)i++;const marker=b[i++];if(marker===0xda)break;const n=b.readUInt16BE(i);if(n<2||i+n>b.length)throw Error("Invalid JPEG segment");if([0xc0,0xc1,0xc2].includes(marker)){if(n<8)throw Error("Invalid JPEG frame");const height=b.readUInt16BE(i+3),width=b.readUInt16BE(i+5);if(!width||!height||width>2400||height>2400)throw Error("Unexpected JPEG dimensions");return {width,height};}i+=n;}throw Error("JPEG frame unavailable");}
@@ -16,7 +20,7 @@ export async function rasterPage(pdf:Buffer,page:number,longEdge:number,format:"
  if(![1200,1800,2400].includes(longEdge)||!Number.isInteger(page)||page<1||page>800||pdf.length>64*1024*1024)throw Error("Invalid raster request");
  const dir=await mkdtemp(path.join(tmpdir(),"puzzle-cover-"));
  try{const input=path.join(dir,"source.pdf"),out=path.join(dir,"page");await writeFile(input,pdf,{flag:"wx"});
- try{await exec(process.env.PUZZLE_PDFTOPPM||"pdftoppm",["-f",String(page),"-l",String(page),"-singlefile","-scale-to",String(longEdge),...(format==="jpeg"?["-jpeg","-jpegopt","quality=95"]:["-png"]),input,out],{timeout:30000,maxBuffer:1024*1024,windowsHide:true});}catch{throw Error("PNG renderer unavailable or failed. Install Poppler pdftoppm and set PUZZLE_PDFTOPPM if needed.");}
+ try{await exec(rasterizerExecutable(),["-f",String(page),"-l",String(page),"-singlefile","-scale-to",String(longEdge),...(format==="jpeg"?["-jpeg","-jpegopt","quality=95"]:["-png"]),input,out],{timeout:30000,maxBuffer:1024*1024,windowsHide:true});}catch{throw Error("PNG renderer unavailable or failed. "+rasterizerHelp);}
  const b=await readFile(out+(format==="jpeg"?".jpg":".png")),d=imageSize(b);if(Math.max(d.width,d.height)!==longEdge||b.length>24*1024*1024)throw Error("Rendered image dimensions do not match request");return b;
  }finally{await rm(dir,{recursive:true,force:true});}
 }
