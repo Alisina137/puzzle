@@ -19,11 +19,11 @@ for(const [engineIndex,type] of mixedTypes.entries())test("A17 C09: 30 validated
   for(let i=0;i<30;i++){let candidate;for(let attempt=0;attempt<12;attempt++){
     const seed=subSeed(17001+engineIndex*100+presetIndex,i,attempt);let result;try{result=engine.generate(config,resource,seed);}catch{rejected++;continue;}const errors=validatePuzzleContent(result.data,result.answer),identity=puzzleContentIdentity(result.data);if(errors.length||seen.has(identity)){rejected++;continue;}assert.deepEqual(engine.validate(result.data,result.answer),[]);seen.add(identity);candidate=result;break;
    }assert.ok(candidate,type+" "+level+" "+JSON.stringify(config)+" sample "+(i+1));accepted++;
-   if(presetIndex===0&&i<10)slots.push({id:"s"+i,puzzleId:"p"+i,versionId:"v"+i,versionPuzzleId:"p"+i,number:i+1,type:aliases[type],data:candidate.data,answer:candidate.answer,valid:true,qualityScore:100});
+   if(presetIndex===0&&i<12)slots.push({id:"s"+i,puzzleId:"p"+i,versionId:"v"+i,versionPuzzleId:"p"+i,number:i+1,type:aliases[type],data:candidate.data,answer:candidate.answer,valid:true,qualityScore:100});
   }
   assert.equal(seen.size,30);
  }
- const source={title:"Release "+type,revision:"2026-12-10T00:00:00Z",status:"ready",rights:true,count:10,slots};const files=[];
- for(const [size,purpose] of [["A4","digital"],["Letter","digital"],["8.5x11","print"]]){const plan=compose(source,{...classic,size,purpose,front:false});assert.deepEqual(plan.errors,[],type+" "+size+" "+purpose);assert.equal(plan.pages.length,20);const pdf=await renderPlan(plan);assert.equal(pdf.subarray(0,5).toString(),"%PDF-");assert.equal((pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)||[]).length,20);files.push({size,purpose,bytes:pdf.length});}
+ const source={title:"Release "+type,revision:"2026-12-10T00:00:00Z",status:"ready",rights:true,count:12,slots};const files=[];const short=compose({...source,count:10,slots:slots.slice(0,10)},{...classic,size:"8.5x11",purpose:"print",front:false});assert.ok(short.errors.some(e=>e.includes("24–300 interior pages")),"Print minimum remains enforced");
+ for(const [size,purpose] of [["A4","digital"],["Letter","digital"],["8.5x11","print"]]){const plan=compose(source,{...classic,size,purpose,front:false});assert.deepEqual(plan.errors,[],type+" "+size+" "+purpose);assert.equal(plan.pages.length,24);const pdf=await renderPlan(plan);assert.equal(pdf.subarray(0,5).toString(),"%PDF-");assert.equal((pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)||[]).length,24);files.push({size,purpose,bytes:pdf.length});}
  t.diagnostic(JSON.stringify({type,presets:settings.length,accepted,rejected,elapsedMs:Math.round(performance.now()-elapsed),files}));
 });
