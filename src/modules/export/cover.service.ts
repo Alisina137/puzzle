@@ -12,7 +12,7 @@ import {readArtwork} from "@/modules/library/cover-artwork.service";
 async function attachArtwork(owner:string,spec:CoverSpec,content:CoverContent){if(spec.design?.artworkId)content.artwork=await readArtwork(owner,spec.design.artworkId);if(spec.design?.mode==="reference"&&spec.design.reference?.templateAssetId)content.templateArtwork=await readArtwork(owner,spec.design.reference.templateAssetId);return content;}
 import {watermarkSample} from "./marketing-render";
 import {classic,sizes,planSchema} from "@/lib/composer-contract";
-import {digest} from "@/modules/pdf/composer";
+import {sameInterior} from "./interior-identity";
 import {rasterPage,zipFiles,pngSize,sha,imageSize,convertImage,marketingMockup} from "./marketing-render";
 import {randomUUID,createHash} from "node:crypto";
 import {createReadStream} from "node:fs";
@@ -29,7 +29,6 @@ function dimensions(settings:unknown):readonly [number,number]{const layout=plan
 function specFor(b:{title:string;generationSettings:unknown},content?:CoverContent){const saved=coverSchema.safeParse(studioMetadata(b.generationSettings).cover);const plan=planSchema.safeParse(studioMetadata(b.generationSettings).composer);const base=saved.success?saved.data:defaultCover(b.title,plan.success?plan.data.author:"");if(!content||base.design)return base;const audience=content.facts.audience;return {...base,...(!saved.success?{titleSize:audience==="Children"?36:audience==="Teenagers"?42:audience==="Seniors"?52:audience==="PuzzleEnthusiasts"?56:48,align:audience==="Children"||audience==="Teenagers"?"center" as const:"left" as const}:{}),design:choices(content.facts)[0]};}
 function artifactPath(id:string,name:Manifest["name"]){if(!/^cover-[a-f0-9-]{36}$/.test(id))throw new StudioExportError("Invalid cover artifact",404);return path.resolve(process.env.STORAGE_PATH||"./storage","cover-exports",id,name);}
 async function validFile(id:string,m:Manifest){try{const file=artifactPath(id,m.name),st=await fs.lstat(file);if(!st.isFile()||st.isSymbolicLink()||st.size!==m.bytes)return false;const hash=createHash("sha256");for await(const chunk of createReadStream(file))hash.update(chunk);return hash.digest("hex")===m.sha256;}catch{return false;}}
-function sameInterior(a:NonNullable<ReturnType<typeof snapshotOf>>["plan"],b:NonNullable<ReturnType<typeof snapshotOf>>["plan"]){return digest([a.title,a.layout,a.width,a.height,a.pages,a.answerRefs])===digest([b.title,b.layout,b.width,b.height,b.pages,b.answerRefs]);}
 async function interior(owner:string,bookId:string,interiorId:string,print=false){
  const row=await prisma.export.findFirst({where:{id:interiorId,userId:owner,bookId,format:"studio-pdf",status:"completed"}}),snapshot=snapshotOf(row?.options);
  if(!row||!snapshot)throw new StudioExportError("Select a completed interior from this project");

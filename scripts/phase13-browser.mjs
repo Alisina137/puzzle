@@ -12,6 +12,7 @@ import {mixedTypes,mixedLabels,readMixed,mixedIntegrity,mixedSlot} from "../src/
 import {validatePuzzleContent} from "../src/lib/book-integrity.ts";
 import {classic} from "../src/lib/composer-contract.ts";
 import {wrapDimensions} from "../src/lib/cover-contract.ts";
+import {sameInterior} from "../src/modules/export/interior-identity.ts";
 import {pngSize,jpegSize,sha} from "../src/modules/export/marketing-render.ts";
 
 assert.equal(process.env.PUZZLE_TEST_ISOLATED,"1");
@@ -114,6 +115,11 @@ try{
  const original=await context.request.get(origin+"/api/exports/"+out.id+"/download?file=interior"),originalHash=sha(await original.body()),cd=await api(pc);
  const dims=wrapDimensions(mp.plan.width,mp.plan.height,24,"white"),profile={profile:"kdp-paperback-bw-v1",paper:"white",interiorId:out.id,calculatorConfirmed:true,calculatorWidth:dims.width/72,calculatorHeight:dims.height/72};
  const cv=await api(pc,{method:"PATCH",data:{revision:cd.revision,spec:{...cd.spec,blurb:"A verified mixed collection."}}});
+ const beforeCoverSnapshot=(await prisma.export.findUniqueOrThrow({where:{id:out.id}})).options.plan;
+ const afterCoverPlan=await api(pu+"/composer");
+ assert.notEqual(afterCoverPlan.plan.revision,mp.plan.revision,"Cover save should create a project revision");
+ assert.ok(sameInterior(beforeCoverSnapshot,afterCoverPlan.plan),"Cover-only edits must preserve measured interior identity");
+
  await api(pc,{method:"POST",data:{action:"export",revision:cv.revision,kind:"wrap",profile:{...profile,calculatorWidth:profile.calculatorWidth+1}}},422);
  const wrap=await api(pc,{method:"POST",data:{action:"export",revision:cv.revision,kind:"wrap",profile}},201),wrapRes=await context.request.get(origin+pc+"/"+wrap.id);assert.equal(wrapRes.status(),200);const wrapPdf=(await wrapRes.body()).toString("latin1");assert.ok(wrapPdf.includes("/FontFile2"));assert.ok(wrapPdf.includes("/MediaBox"));
  const pageNumbers=mp.plan.pages.map((p,i)=>p.kind==="puzzles"?i+1:0).filter(Boolean).slice(0,3);
