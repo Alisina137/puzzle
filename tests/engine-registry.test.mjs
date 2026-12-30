@@ -9,3 +9,15 @@ test("CSV first column quoting and UTF8 BOM",()=>{assert.deepEqual(importWords('
 
 test("C09: 30 independently verified distinct samples per standard difficulty",()=>{for(const level of ["Easy","Medium","Hard"]){const grids=new Set();for(let i=0;i<30;i++){const result=generateWordSearch(preset(level),entries,subSeed(8217,i));assert.deepEqual(validateStandard(result.data,result.answer),[]);grids.add(JSON.stringify(result.data.grid));}assert.equal(grids.size,30);}});
 test("palindrome counts one undirected path; a second target occurrence is rejected",()=>{const settings={...preset("Easy"),size:8,count:4,directions:["right","left"]};const grid=Array.from({length:8},()=>Array(8).fill("X"));const words=["LEVEL","BEAR","MOOSE","TIGER"];for(let i=0;i<words.length;i++)for(let j=0;j<words[i].length;j++)grid[i][j]=words[i][j];const data={engine:"word-search",version:1,seed:0,policyVersion:1,settings,grid,words,displayWords:words.map(w=>({display:w,normalized:w})),placedWords:[]};const answer={grid,words:words.map((word,i)=>({word,startRow:i,startCol:0,endRow:i,endCol:word.length-1}))};assert.deepEqual(validateStandard(data,answer),[]);for(let j=0;j<5;j++)grid[7][j]="LEVEL"[j];assert.ok(validateStandard(data,answer).some(e=>e.includes("ambiguous")));});
+
+import {releasedLabSlugs,safeReturnPath} from "../src/lib/studio-navigation.ts";
+test("all released labs survive sign-in without allowing unknown routes",()=>{
+  assert.deepEqual([...releasedLabSlugs],Object.keys(engineRegistry));
+  for(const slug of releasedLabSlugs){
+    const path="/generators/"+slug+"?seed=42";
+    assert.equal(safeReturnPath(path),path);
+  }
+  for(const path of ["/generators/not-released","//evil.test/generators/sudoku","/generators/../login","https://evil.test/generators/sudoku"]){
+    assert.equal(safeReturnPath(path),"/dashboard");
+  }
+});

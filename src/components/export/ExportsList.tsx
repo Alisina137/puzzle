@@ -1,4 +1,5 @@
 'use client';
+import {workspaceFetch} from "@/lib/studio-query-policy";
 
 import { useState, useEffect } from 'react';
 import {toast} from 'sonner';
@@ -41,7 +42,7 @@ export function ExportsList({ bookId }: ExportsListProps) {
       setLoading(true);
       setError(null);
 
-      const response = await fetch('/api/exports?bookId=' + bookId);
+      const response = await workspaceFetch('/api/exports?bookId=' + bookId);
 
       if (!response.ok) {
         throw new Error('Failed to fetch exports');
@@ -121,7 +122,7 @@ export function ExportsList({ bookId }: ExportsListProps) {
 
   const handleDownload = async (exportId: string) => {
     try {
-      const response = await fetch(
+      const response = await workspaceFetch(
         '/api/exports/' + exportId + '/download'
       );
 

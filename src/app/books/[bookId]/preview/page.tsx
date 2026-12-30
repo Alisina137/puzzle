@@ -1,4 +1,5 @@
 "use client";
+import {workspaceFetch} from "@/lib/studio-query-policy";
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -46,8 +47,8 @@ export default function BookPreviewPage() {
     const fetchPreview = async () => {
       try {
         setLoading(true);
-        const response = await fetch(`/api/books/${bookId}/preview`);
-        const project=await fetch("/api/projects/"+encodeURIComponent(bookId)).then(r=>r.ok?r.json():null).catch(()=>null);setSavedLayout(projectLayout(project?.generationSettings));
+        const response = await workspaceFetch(`/api/books/${bookId}/preview`);
+        const project=await workspaceFetch("/api/projects/"+encodeURIComponent(bookId)).then(r=>r.ok?r.json():null).catch(()=>null);setSavedLayout(projectLayout(project?.generationSettings));
         const data = await response.json();
 
         if (data.success) {
@@ -73,7 +74,7 @@ export default function BookPreviewPage() {
     setExporting(true);
     const notice = toast.loading("Generating PDF…");
     try {
-      const response = await fetch("/api/books/" + encodeURIComponent(bookId) + "/export", {
+      const response = await workspaceFetch("/api/books/" + encodeURIComponent(bookId) + "/export", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pageSize: (savedLayout||loadPreferences(studioSession?.user?.id||"")).pageSize, includeSolutions: true, solutionPlacement: (savedLayout||loadPreferences(studioSession?.user?.id||"")).solutionPlacement }),

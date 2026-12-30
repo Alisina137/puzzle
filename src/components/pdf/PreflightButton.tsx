@@ -1,4 +1,5 @@
 "use client";
+import {workspaceFetch} from "@/lib/studio-query-policy";
 
 import { useEffect, useState } from "react";
 import {
@@ -68,7 +69,7 @@ export function PreflightButton({ bookId, onExport }: PreflightButtonProps) {
     setResult(null);
 
     try {
-      const response = await fetch("/api/books/" + bookId + "/preflight", {
+      const response = await workspaceFetch("/api/books/" + bookId + "/preflight", {
         method: "POST",
       });
 

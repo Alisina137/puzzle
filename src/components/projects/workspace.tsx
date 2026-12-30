@@ -1,23 +1,37 @@
 "use client";
-import {useEffect,useState,useRef,useCallback} from "react";
+import {useEffect,useState,useCallback} from "react";
 import Link from "next/link";
+import {useQuery, useQueryClient} from "@tanstack/react-query";
+import {useSession} from "next-auth/react";
+import {studioQueryKey, workspaceFetch} from "@/lib/studio-query-policy";
+
 export async function jsonRequest<T>(url:string,init?:RequestInit):Promise<T>{
- const response=await fetch(url,{cache:"no-store",...init,headers:{...(init?.body?{"Content-Type":"application/json"}:{}),...init?.headers},signal:init?.signal??AbortSignal.timeout(65000)});
+ const response=await workspaceFetch(url,{cache:"no-store",...init,headers:{...(init?.body?{"Content-Type":"application/json"}:{}),...init?.headers},signal:init?.signal??AbortSignal.timeout(65000)});
  const data=await response.json().catch(()=>null);
  if(!response.ok||data?.success===false)throw new Error(typeof data?.error==="string"?data.error:"Request failed; retry");
  return data as T;
 }
+
 export function useRemote<T>(url:string,interval=0){
- const [data,setData]=useState<T|null>(null),[error,setError]=useState(""),[loading,setLoading]=useState(true);
- const [revision,setRevision]=useState(0);
- const refresh=useCallback(()=>setRevision(n=>n+1),[]);
- useEffect(()=>{
- let alive=true,timer:ReturnType<typeof setTimeout>|undefined;const c=new AbortController();
- setLoading(true);
- const run=async()=>{try{const value=await jsonRequest<T>(url,{signal:AbortSignal.any([c.signal,AbortSignal.timeout(65000)])});if(alive){setData(value);setError("");}}catch(e){if(alive)setError(e instanceof Error?e.message:"Request failed");}finally{if(alive){setLoading(false);if(interval)timer=setTimeout(run,interval);}}};
- void run();return()=>{alive=false;c.abort();if(timer)clearTimeout(timer)};
- },[url,interval,revision]);
- return {data,loading,error,refresh,setData};
+ const {data:session,status}=useSession();
+ const owner=status==="authenticated"?session?.user?.id??null:null;
+ const client=useQueryClient();
+ const key=studioQueryKey(owner,url);
+ const query=useQuery({
+   queryKey:key,
+   enabled:!!owner,
+   queryFn:({signal})=>jsonRequest<T>(url,{signal:AbortSignal.any([signal,AbortSignal.timeout(65000)])}),
+   refetchInterval:interval||false,
+   refetchIntervalInBackground:false,
+ });
+ const refresh=useCallback(()=>{if(owner)void query.refetch();},[owner,query.refetch]);
+ const setData=useCallback((value:T|((old:T|null)=>T|null))=>{
+   if(owner)client.setQueryData<T>(studioQueryKey(owner,url),old=>{
+     const next=typeof value==="function"?(value as (old:T|null)=>T|null)(old??null):value;
+     return next??undefined;
+   });
+ },[client,owner,url]);
+ return {data:query.data??null,loading:status==="loading"|| (!!owner&&query.isPending),error:query.error instanceof Error?query.error.message:query.error?"Request failed":"",refresh,setData};
 }
 export function Problem({error,retry,stale=false}:{error:string;retry?:()=>void;stale?:boolean}){return error?<div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}{stale?" Showing last loaded data.":""}{retry&&<button type="button" className="ml-2 underline" onClick={retry}>Retry</button>}</div>:null;}
 export function Pager({page,total,setPage}:{page:number;total:number;setPage:(n:number)=>void}){return <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{total} results · Page {page} of {Math.max(1,Math.ceil(total/20))}</span><div className="flex gap-2"><button className="studio-secondary" disabled={page<=1} onClick={()=>setPage(page-1)}>Previous</button><button className="studio-secondary" disabled={page*20>=total} onClick={()=>setPage(page+1)}>Next</button></div></div>}

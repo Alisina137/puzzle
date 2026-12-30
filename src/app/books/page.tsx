@@ -1,4 +1,5 @@
 ﻿'use client';
+import {workspaceFetch} from "@/lib/studio-query-policy";
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import Link from 'next/link';
@@ -49,7 +50,7 @@ export default function BooksPage() {
       setLoading(true);
       setError(null);
 
-      const response = await fetch('/api/books', { cache: 'no-store',signal });
+      const response = await workspaceFetch('/api/books', { cache: 'no-store',signal });
 
       if (response.status === 401) {
         window.location.href = '/login';
@@ -97,7 +98,7 @@ export default function BooksPage() {
 
     setDeletingBookId(bookId);
     try {
-      const response = await fetch("/api/books/" + bookId, {
+      const response = await workspaceFetch("/api/books/" + bookId, {
         method: "DELETE",
       });
 

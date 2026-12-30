@@ -1,4 +1,5 @@
 "use client";
+import {workspaceFetch} from "@/lib/studio-query-policy";
 
 import { useState } from "react";
 import { cn } from "@/lib/utils";
@@ -82,7 +83,7 @@ export function PuzzleList({
     try {
       // Send the new order to the server
       const puzzleOrder = updatedPuzzles.map((p) => p.id);
-      const response = await fetch(`/api/books/${bookId}/puzzles/reorder`, {
+      const response = await workspaceFetch(`/api/books/${bookId}/puzzles/reorder`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",

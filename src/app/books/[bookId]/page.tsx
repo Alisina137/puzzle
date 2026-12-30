@@ -1,4 +1,5 @@
 ﻿"use client";
+import {workspaceFetch} from "@/lib/studio-query-policy";
 
 import { useParams, useRouter } from "next/navigation";
 import {projectLayout} from "@/lib/project-contract";
@@ -96,7 +97,7 @@ export default function BookPage() {
         setLoading(true);
         setError(null);
 
-        const response = await fetch(`/api/books/${bookId}`);
+        const response = await workspaceFetch(`/api/books/${bookId}`);
 
         if (response.status === 401) {
           window.location.href = "/login";
@@ -135,7 +136,7 @@ export default function BookPage() {
   const retryGeneration = async () => {
     const id = toast.loading("Queueing generation…");
     try {
-      const response=await fetch("/api/books/"+encodeURIComponent(bookId)+"/generate",{method:"POST"});
+      const response=await workspaceFetch("/api/books/"+encodeURIComponent(bookId)+"/generate",{method:"POST"});
       const data=await response.json();
       if(!response.ok||!data.success)throw new Error(data.error?.message||data.error||"Unable to queue generation");
       toast.success("Generation queued",{id});setRefreshKey(n=>n+1);
@@ -144,7 +145,7 @@ export default function BookPage() {
   const acceptActualCount=async()=>{
     if(!book||!window.confirm("Keep all "+book.bookPuzzles.length+" saved puzzles and update the requested count? No puzzles will be deleted."))return;
     try{
-      const response=await fetch("/api/books/"+encodeURIComponent(bookId)+"/integrity",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({expected:book.puzzleCount,actual:book.bookPuzzles.length,confirm:true})});
+      const response=await workspaceFetch("/api/books/"+encodeURIComponent(bookId)+"/integrity",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({expected:book.puzzleCount,actual:book.bookPuzzles.length,confirm:true})});
       const data=await response.json();
       if(!response.ok||!data.success)throw new Error(data.error||"Unable to confirm count");
       toast.success("Saved puzzle count confirmed");setRefreshKey(n=>n+1);
@@ -160,7 +161,7 @@ export default function BookPage() {
     setIsExporting(true);
 
     try {
-      const response = await fetch(`/api/books/${bookId}/export`, {
+      const response = await workspaceFetch(`/api/books/${bookId}/export`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -235,7 +236,7 @@ export default function BookPage() {
     setIsDeleting(true);
 
     try {
-      const response = await fetch(`/api/books/${bookId}`, {
+      const response = await workspaceFetch(`/api/books/${bookId}`, {
         method: "DELETE",
       });
 
@@ -265,7 +266,7 @@ export default function BookPage() {
 
   const handleReorder = async (puzzleIds: string[]) => {
     try {
-      const response = await fetch(`/api/books/${bookId}/puzzles/reorder`, {
+      const response = await workspaceFetch(`/api/books/${bookId}/puzzles/reorder`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",

@@ -1,4 +1,5 @@
 "use client";
+import {workspaceFetch} from "@/lib/studio-query-policy";
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -58,7 +59,7 @@ export default function QualityDashboardPage() {
   const fetchQualityData = async () => {
     try {
       setLoading(true);setProblem("");
-      const [reportRes,recRes]=await Promise.all([fetch(`/api/books/${bookId}/quality`,{cache:"no-store"}),fetch(`/api/books/${bookId}/recommendations`,{cache:"no-store"})]);
+      const [reportRes,recRes]=await Promise.all([workspaceFetch(`/api/books/${bookId}/quality`,{cache:"no-store"}),workspaceFetch(`/api/books/${bookId}/recommendations`,{cache:"no-store"})]);
       const [reportData,recData]=await Promise.all([reportRes.json(),recRes.json()]);
       if(!reportRes.ok||!reportData.success||!recRes.ok||!recData.success)throw Error("Quality data unavailable. Refresh to retry.");
       setReport(reportData.data);setRecommendations(recData.data);return true;
@@ -80,7 +81,7 @@ export default function QualityDashboardPage() {
     if(!window.confirm("Regenerate this invalid puzzle? Existing versions are retained."))return;
     setApplying(recommendationId);
     try {
-      const res = await fetch(`/api/books/${bookId}/recommendations/${recommendationId}/apply`, {
+      const res = await workspaceFetch(`/api/books/${bookId}/recommendations/${recommendationId}/apply`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ puzzleId }),
@@ -105,7 +106,7 @@ export default function QualityDashboardPage() {
     if(!window.confirm("Regenerate the currently invalid puzzles? Existing versions are retained."))return;
     setApplying("all");
     try {
-      const res = await fetch(`/api/books/${bookId}/fix-all`, {
+      const res = await workspaceFetch(`/api/books/${bookId}/fix-all`, {
         method: "POST",
       });
       const data = await res.json();

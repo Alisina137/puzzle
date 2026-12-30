@@ -1,4 +1,5 @@
 ﻿'use client';
+import {workspaceFetch} from "@/lib/studio-query-policy";
 
 import { useEffect, useState } from 'react';
 import {loadPreferences} from '@/lib/studio-preferences';
@@ -79,7 +80,7 @@ export default function CreateBookPage() {
     const toastId = toast.loading('Creating your book...');
 
     try {
-      const response = await fetch('/api/books', {
+      const response = await workspaceFetch('/api/books', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

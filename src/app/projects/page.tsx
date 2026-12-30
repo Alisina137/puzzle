@@ -2,6 +2,7 @@
 import {useState,useEffect} from "react";
 import {DashboardLayout} from "@/components/layout/DashboardLayout";
 import {useAuth} from "@/hooks/useAuth";
+import {useDebounce} from "@/hooks/useDebounce";
 import {loadProjectView,saveProjectView} from "@/lib/studio-preferences";
 import {projectStatus,studioMetadata,editableStatus} from "@/lib/project-contract";
 import {useRemote,jsonRequest,Pager,Problem,Empty,Tabs,useQueryTab,Progress} from "@/components/projects/workspace";
@@ -12,7 +13,8 @@ const tabIds=tabs.map(t=>t.id);
 export default function ProjectsPage(){
  const {user}=useAuth();const [tab,choose]=useQueryTab("active",tabIds);const [search,setSearch]=useState(""),[filter,setFilter]=useState(""),[sort,setSort]=useState("updated"),[page,setPage]=useState(1),[view,setView]=useState<"grid"|"list">("grid"),[busy,setBusy]=useState(""),[error,setError]=useState(""),[confirmation,setConfirmation]=useState<Project|null>(null),[typed,setTyped]=useState(""),[kind,setKind]=useState(""),[checked,setChecked]=useState<string[]>([]),[renaming,setRenaming]=useState<Project|null>(null),[name,setName]=useState("");
  useEffect(()=>{if(user?.id)setView(loadProjectView(user.id))},[user?.id]);
- const q=new URLSearchParams({tab,search,status:filter,type:kind,sort,page:String(page)});
+ const debouncedSearch=useDebounce(search,300);
+ const q=new URLSearchParams({tab,search:debouncedSearch,status:filter,type:kind,sort,page:String(page)});
  const result=useRemote<{items:Project[];total:number;page:number}>("/api/projects?"+q);
  const data=result.data;
  useEffect(()=>setChecked([]),[tab,search,filter,sort,page,kind]);

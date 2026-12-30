@@ -1,4 +1,5 @@
 "use client";
+import {workspaceFetch} from "@/lib/studio-query-policy";
 
 import { useState, useEffect } from "react";
 import { RefreshCw, Trash2, Eye, Loader2, GripVertical } from "lucide-react";
@@ -76,7 +77,7 @@ export function PuzzleCard({
     setError(null);
 
     try {
-      const response = await fetch(
+      const response = await workspaceFetch(
         "/api/books/" + bookId + "/puzzles/" + currentPuzzle.id + "/regenerate",
         {
           method: "POST",
