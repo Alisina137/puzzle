@@ -149,3 +149,11 @@ Neon data or reset the owner's database for test fixtures.
   passing lint gate. Do not suppress the rules to hide it.
 - Full isolated service/browser verification and owner Windows visual review
   are separate from these local checks.
+
+### Dependency gate repair
+
+The first PR check found newly reported transitive vulnerabilities in
+cron-parser, semver, parse5 and minimatch, unrelated to the UI changes.
+Compatible major-version overrides and a regenerated lockfile were verified
+with a clean install and npm audit (zero vulnerabilities). The stabilization,
+Vitest, type and build checks were repeated with that lockfile.
