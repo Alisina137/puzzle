@@ -1,5 +1,6 @@
 'use client';
 import {workspaceFetch} from "@/lib/studio-query-policy";
+import {Pager} from "@/components/projects/workspace";
 
 import { useState, useEffect } from 'react';
 import {toast} from 'sonner';
@@ -31,18 +32,19 @@ interface ExportsListProps {
 export function ExportsList({ bookId }: ExportsListProps) {
   const [exports, setExports] = useState<Export[]>([]);
   const [loading, setLoading] = useState(true);
+  const [page,setPage]=useState(1),[total,setTotal]=useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     fetchExports();
-  }, [bookId]);
+  }, [bookId,page]);
 
   const fetchExports = async () => {
     try {
       setLoading(true);
       setError(null);
 
-      const response = await workspaceFetch('/api/exports?bookId=' + bookId);
+      const response = await workspaceFetch('/api/exports?' + new URLSearchParams({bookId,page:String(page)}));
 
       if (!response.ok) {
         throw new Error('Failed to fetch exports');
@@ -50,6 +52,7 @@ export function ExportsList({ bookId }: ExportsListProps) {
 
       const result = await response.json();
       setExports(result.data || []);
+      setTotal(result.total??0);
     } catch (error) {
       console.error('Error fetching exports:', error);
       setError('Failed to load export history');
@@ -150,7 +153,7 @@ export function ExportsList({ bookId }: ExportsListProps) {
     }
   };
 
-  if (loading) {
+  if (loading && !exports.length) {
     return (
       <div className="flex items-center justify-center py-8">
         <Loader2
@@ -230,6 +233,7 @@ export function ExportsList({ bookId }: ExportsListProps) {
           </div>
         </div>
       ))}
+      <Pager page={page} total={total} setPage={setPage}/>
     </div>
   );
 }

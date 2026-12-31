@@ -1,5 +1,11 @@
 name: Stabilization verification
 on:
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Exact integrated main SHA for Code 6 verification (no release)
+        required: true
+        type: string
   push:
     branches: [main, stabilization-s02-s06, stabilization-s07-s10, stabilization-final-acceptance, stabilization-s10-r, phase-01-foundation-final, phase-02-project-workspace, phase-03-engine-library, phase-04-page-composer, phase-05-maze-engine]
   pull_request:
@@ -34,6 +40,15 @@ jobs:
       STORAGE_PATH: ./storage-ci
       PUZZLE_TEST_ISOLATED: '1'
     steps:
+      - name: Validate Code 6 candidate
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+        run: |
+          test "$REF" = "refs/heads/main"
+          test "$CANDIDATE_SHA" = "$SHA"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -53,6 +68,8 @@ jobs:
           test "$PUZZLE_TEST_ISOLATED" = 1
           test "$DATABASE_URL" = "postgresql://puzzle_test:local_ci_password@127.0.0.1:5432/puzzle_stabilization"
           npx prisma db push --skip-generate
+      - name: Phase 20 isolated 1,000-record pagination acceptance
+        run: node --import tsx scripts/phase20-pagination-check.mjs
       - run: npm run build
       - name: Isolated HTTP, worker and PDF regression
         run: |
@@ -80,6 +97,7 @@ jobs:
           node --import tsx scripts/studio-browser.mjs
           node --import tsx scripts/project-browser.mjs
           node --import tsx scripts/phase18-browser.mjs
+          node --import tsx scripts/phase20-browser.mjs
           node --import tsx scripts/engine-browser.mjs
           node --import tsx scripts/composer-browser.mjs
           node --import tsx scripts/maze-browser.mjs

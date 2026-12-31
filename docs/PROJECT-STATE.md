@@ -15,3 +15,17 @@ Phase P01 implementation passed existing automated regression, new unit and isol
 - HTTP/worker/PDF regression and forced interruption recovery passed. Read-only PDF verification: 2 isolated books, 15 puzzles, 21 pages, zero failures. Disposable PostgreSQL backup/restore matched counts and row digests.
 - Actual Chromium browser tests passed invalid login, protected return route, profile update and session refresh, preference persistence/reset, owner dashboard, real five-puzzle generation, preview, PDF download/history, heartbeat, real Redis outage, stale dashboard retry, desktop sidebar collapse/reload, project view persistence, tablet/phone drawer and Escape, Help navigation, logout, expired session, foreign owner/file denial and per-account preference separation. Browser screenshots artifact ID 16258870621 (isolated test data only); captured but not independently visually inspected by the assistant. Prior baseline screenshot capture unavailable. Owner review of newly integrated UI remains required; no unsupported claim of complete visual/accessibility certification or public hosting readiness.
 - No live schema, puzzle data or dependency lockfile changes; no hosted deployment. Keep existing .env. New defaults apply to audience, project view and export actions; units, zoom and density remain saved defaults for the later editor/page plan. Existing preflight and print limitations remain. P02 is next after owner review.
+
+## Phase 20 — bounded workspace lists
+Recommended audit slice C implemented: database dashboard counts, paginated
+exports and production lists, revision-aware library paging and searchable
+resource/source selectors. The legacy resource metadata scan remains linear
+but reads bounded batches and does not return word arrays in list responses.
+No schema migration or live deployment. Pre-hydration login uses POST and
+waits for the client to mount before enabling credential entry.
+
+Local verification: isolated PostgreSQL 16 acceptance with 1,000 records per
+major list and cross-owner checks; Chromium production-build browser paging,
+search and selection; 148 stabilization tests passed (2 skipped), 58 Vitest
+tests passed, TypeScript and production build passed. GitHub verification is
+recorded in the Actions run for the integrated commit.

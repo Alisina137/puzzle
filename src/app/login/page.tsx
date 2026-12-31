@@ -23,6 +23,8 @@ export default function LoginPage() {
   const {status}=useSession();
   const returnPath=()=>safeReturnPath(new URLSearchParams(window.location.search).get("callbackUrl"),window.location.origin);
   useEffect(()=>{if(status==="authenticated")router.replace(returnPath());},[status,router]);
+  const [hydrated,setHydrated]=useState(false);
+  useEffect(()=>{setHydrated(true)},[]);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -77,7 +79,7 @@ export default function LoginPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+          <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-5">
             <div>
               <label htmlFor="login-email" className="block text-sm font-medium text-gray-700 mb-1">
                 Email
@@ -87,7 +89,7 @@ export default function LoginPage() {
                 {...register("email")}
                 className="studio-field"
                 placeholder="you@example.com"
-                disabled={isLoading}
+                disabled={isLoading||!hydrated}
               />
               {errors.email && (
                 <p id="login-email-error" className="text-red-500 text-sm mt-1">
@@ -108,7 +110,7 @@ export default function LoginPage() {
                 {...register("password")}
                 className="studio-field"
                 placeholder="Enter your password" autoComplete="current-password" id="login-password"
-                disabled={isLoading}
+                disabled={isLoading||!hydrated}
               />
               <button type="button" onClick={() => setShowPassword(v => !v)} aria-pressed={showPassword} className="mt-1 min-h-11 text-sm text-indigo-700">{showPassword ? "Hide password" : "Show password"}</button>
               {errors.password && (
@@ -120,7 +122,7 @@ export default function LoginPage() {
 
             <button
               type="submit"
-              disabled={isLoading}
+              disabled={isLoading||!hydrated}
               className="studio-primary w-full flex items-center justify-center gap-2"
             >
               {isLoading ? (

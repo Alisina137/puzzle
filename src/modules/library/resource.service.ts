@@ -1,5 +1,6 @@
 import {prisma} from "@/lib/prisma";
 import {Prisma} from "@prisma/client";
+import {LIST_SIZE,pageResult} from "@/lib/list-pagination";
 import {randomUUID} from "node:crypto";
 import {resourcePrefix,resourceSchema,rightsApproved,type ResourceInput} from "@/lib/engines/resource-contract";
 import {normalizeEntries,type Entry} from "@/lib/engines/word-search";
@@ -7,11 +8,36 @@ import {THEME_WORDS,themeLabels} from "@/modules/theme/word-lists";
 export class ResourceError extends Error{constructor(message:string,public status=400){super(message)}}
 type Meta={input:ResourceInput;root:string;revision:number;archived:boolean;date:string};
 function decode(description:string|null):Meta|null{if(!description?.startsWith(resourcePrefix))return null;try{const m=JSON.parse(description.slice(resourcePrefix.length));if(!resourceSchema.safeParse(m.input).success||typeof m.root!=="string"||!Number.isInteger(m.revision))return null;return m;}catch{return null}}
+type ResourceSummary={id:string;root:string;revision:number;kind:ResourceInput["kind"];name:string;description:string;category:string;locale:string;date:string;count:number;rights:boolean;archived:boolean};
+type SummaryRow={id:string;description:string|null;count:number};
+function summary(row:SummaryRow):ResourceSummary|null{
+ const m=decode(row.description);if(!m)return null;
+ return {id:row.id,root:m.root,revision:m.revision,kind:m.input.kind,name:m.input.name,description:m.input.description,category:m.input.category,locale:m.input.locale,date:m.date,count:row.count,rights:rightsApproved(m.input.rights),archived:m.archived};
+}
+// Legacy revisions are immutable JSON in description. Scan bounded metadata
+// batches, not full word arrays, then choose the newest revision per root.
 export async function listResources(owner:string,archived=false){
- const rows=await prisma.customWordList.findMany({where:{userId:owner,description:{startsWith:resourcePrefix}},orderBy:[{createdAt:"desc"},{id:"desc"}]});
- const latest=new Map<string,{id:string;meta:Meta;count:number}>();
- for(const row of rows){const m=decode(row.description);if(m&&(!latest.has(m.root)||latest.get(m.root)!.meta.revision<m.revision))latest.set(m.root,{id:row.id,meta:m,count:row.words.length});}
- return [...latest.values()].filter(r=>r.meta.archived===archived).map(r=>({id:r.id,root:r.meta.root,revision:r.meta.revision,kind:r.meta.input.kind,name:r.meta.input.name,description:r.meta.input.description,category:r.meta.input.category,locale:r.meta.input.locale,date:r.meta.date,count:r.count,rights:rightsApproved(r.meta.input.rights),archived:r.meta.archived}));
+ const latest=new Map<string,ResourceSummary>();let cursor="";
+ for(;;){
+  const rows=await prisma.$queryRaw<SummaryRow[]>`SELECT id,description,cardinality(words) AS count FROM custom_word_lists
+    WHERE "userId"=${owner} AND starts_with(description,${resourcePrefix}) AND id>${cursor}
+    ORDER BY id ASC LIMIT 20`;
+  for(const row of rows){const item=summary(row);if(item&&(!latest.has(item.root)||latest.get(item.root)!.revision<item.revision))latest.set(item.root,item);}
+  if(rows.length<20)break;cursor=rows[rows.length-1].id;
+ }
+ return [...latest.values()].filter(r=>r.archived===archived);
+}
+export async function resourcePage(owner:string,opts:{archived:boolean;kind?:string;search:string;sort:string;page:number}){
+ const all=await listResources(owner,opts.archived);
+ const filtered=all.filter(r=>(!opts.kind||r.kind===opts.kind)&&r.name.toLowerCase().includes(opts.search.toLowerCase()));
+ filtered.sort((a,b)=>(opts.sort==="name"?a.name.localeCompare(b.name):b.date.localeCompare(a.date))||a.id.localeCompare(b.id));
+ return pageResult(filtered.slice((opts.page-1)*LIST_SIZE,opts.page*LIST_SIZE),filtered.length,opts.page);
+}
+export async function resourceSummaries(owner:string,ids:string[]){
+ if(!ids.length)return [];
+ const rows=await prisma.$queryRaw<SummaryRow[]>`SELECT id,description,cardinality(words) AS count FROM custom_word_lists
+  WHERE "userId"=${owner} AND id IN (${Prisma.join(ids)})`;
+ return rows.map(summary).filter((r):r is ResourceSummary=>!!r);
 }
 export async function getResource(owner:string,id:string){const row=await prisma.customWordList.findFirst({where:{id,userId:owner}});const meta=decode(row?.description??null);if(!row||!meta)throw new ResourceError("Resource unavailable",404);return {id:row.id,...meta,words:row.words};}
 export async function saveResource(owner:string,input:ResourceInput,previous?:string,archive=false){

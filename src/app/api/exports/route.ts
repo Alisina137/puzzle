@@ -7,53 +7,21 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { ExportService } from '@/modules/export/export.service';
 
-// GET /api/exports - Get all exports for the current user
+import {exportPage} from "@/modules/export/export-list";
+import {listPage,listSearch} from "@/lib/list-pagination";
 export async function GET(req: NextRequest) {
-  try {
-    const session = await getServerSession(authOptions);
-    
-    if (!session?.user?.id) {
-      return Response.json(
-        { error: 'Unauthorized' },
-        { status: 401 }
-      );
-    }
-
-    const url = new URL(req.url);
-    const bookId = url.searchParams.get('bookId');
-
-    let exports;
-    if (bookId) {
-      // Verify book ownership
-      const book = await prisma.book.findUnique({
-        where: { id: bookId },
-        select: { userId: true },
-      });
-
-      if (!book || book.userId !== session.user.id) {
-        return Response.json(
-          { error: 'Forbidden' },
-          { status: 403 }
-        );
-      }
-
-      exports = await ExportService.getExportHistory(bookId,session.user.id);
-    } else {
-      // Get all exports for the user
-      exports = await prisma.export.findMany({
-        where: { userId: session.user.id,book:{userId:session.user.id} },
-        orderBy: { createdAt: 'desc' },
-      });
-    }
-
-    return Response.json({ success: true, data: exports.map(e=>{const {options,...safe}=e as typeof e & {options?:unknown};const o=options as {studio?:number;plan?:{title:string;revision:string;layout:unknown;pages:unknown[]}}|undefined;return {...safe,...(o?.studio===1&&o.plan?{title:o.plan.title,revision:o.plan.revision,layout:o.plan.layout,pageCount:o.plan.pages.length}:{})}}) });
-  } catch (error: any) {
-    console.error('Error fetching exports:', error);
-    return Response.json(
-      { error: error.message || 'Failed to fetch exports' },
-      { status: 500 }
-    );
+ const session=await getServerSession(authOptions);
+ if(!session?.user?.id)return Response.json({error:"Unauthorized"},{status:401});
+ try{
+  const q=new URL(req.url).searchParams,bookId=q.get("bookId")||undefined;
+  if(bookId){
+   const book=await prisma.book.findFirst({where:{id:bookId,userId:session.user.id},select:{id:true}});
+   if(!book)return Response.json({error:"Forbidden"},{status:403});
   }
+  const result=await exportPage(session.user.id,{bookId,search:listSearch(q.get("search")),format:q.get("format")||"",status:q.get("status")||"",page:listPage(q.get("page"))});
+  const {items,...meta}=result;
+  return Response.json({success:true,data:items,...meta},{headers:{"Cache-Control":"private, no-store"}});
+ }catch{return Response.json({error:"Export history unavailable; retry"},{status:503});}
 }
 
 // POST /api/exports - Create a new export
