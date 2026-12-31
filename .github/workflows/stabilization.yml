@@ -106,13 +106,14 @@ jobs:
         run: npm run verify:recovery
       - name: Install isolated browser test tooling
         run: |
-          npm install --prefix "$RUNNER_TEMP/studio-browser" --no-save --no-package-lock --ignore-scripts --no-audit playwright@1.58.2
+          npm install --prefix "$RUNNER_TEMP/studio-browser" --no-save --no-package-lock --ignore-scripts --no-audit playwright@1.58.2 axe-core@4.11.1
           "$RUNNER_TEMP/studio-browser/node_modules/.bin/playwright" install chromium
       - name: Check browser test syntax
         run: node --check scripts/studio-browser.mjs && node --check scripts/project-browser.mjs && node --check scripts/engine-browser.mjs && node --check scripts/composer-browser.mjs && node --check scripts/maze-browser.mjs && node --check scripts/scramble-browser.mjs && node --check scripts/phase07-browser.mjs && node --check scripts/phase08-browser.mjs && node --check scripts/phase09-browser.mjs && node --check scripts/phase10-browser.mjs && node --check scripts/phase11-browser.mjs && node --check scripts/phase12-browser.mjs && node --check scripts/phase13-browser.mjs && node --check scripts/phase16-browser.mjs && node --check scripts/phase17-artifacts.mjs
       - name: Studio browser acceptance
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/studio-browser/node_modules/playwright/index.mjs
+          AXE_SCRIPT: ${{ runner.temp }}/studio-browser/node_modules/axe-core/axe.min.js
           STUDIO_REDIS_CONTAINER: ${{ job.services.redis.id }}
           STUDIO_SCREENSHOTS: ${{ runner.temp }}/studio-screenshots
         run: |
@@ -125,6 +126,7 @@ jobs:
           node --import tsx scripts/phase20-browser.mjs
           node --import tsx scripts/phase21-browser.mjs
           node --import tsx scripts/phase22-browser.mjs
+          node --import tsx scripts/phase23-accessibility-browser.mjs
           node --import tsx scripts/engine-browser.mjs
           node --import tsx scripts/composer-browser.mjs
           node --import tsx scripts/maze-browser.mjs

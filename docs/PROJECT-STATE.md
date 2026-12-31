@@ -43,3 +43,9 @@ Audit slice E: owner-scoped, paginated cover inventory; verified source and
 artifact hashes; measured print readiness and frozen-versus-current export
 history. No schema migration or live deployment. See
 PHASE-22-COVER-READINESS.md for isolated verification and limitations.
+
+## Phase 23 — responsive and accessibility verification
+Audit slice F: keyboard navigation focus, public skip link, reduced-motion
+behavior and repeatable responsive/axe/offline/zoom browser checks. Actual
+print artifact verification remains covered by Phase 22. No schema or live
+release changes. See PHASE-23-ACCESSIBILITY.md.
