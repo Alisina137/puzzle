@@ -3,7 +3,7 @@ import PDFDocument from "pdfkit";
 import fs from "node:fs";
 import path from "node:path";
 import {createHash} from "node:crypto";
-import {sizes,planSchema,type LayoutPlan,type DocumentPlan,type Page,type RenderBlock} from "@/lib/composer-contract";
+import {sizes,planSchema,defaultPresentation,type LayoutPlan,type DocumentPlan,type Page,type RenderBlock} from "@/lib/composer-contract";
 import {validatePuzzleContent,puzzleContentIdentity} from "@/lib/book-integrity";
 import {oddRuleLabel,oddShapePoints,oddDotCenters,type OddPayload,type OddAnswer} from "@/lib/engines/odd-one-out";
 import type {MirrorPayload,MirrorAnswer} from "@/lib/engines/mirror-drawing";
@@ -14,8 +14,8 @@ import type {CrosswordPayload,CrosswordAnswer} from "@/lib/engines/crossword";
 import type {SecretCodePayload,SecretCodeAnswer} from "@/lib/engines/secret-code";
 import type {ScramblePayload,ScrambleAnswer} from "@/lib/engines/word-scramble";
 import type {MazePayload,MazeAnswer} from "@/lib/engines/maze";
-export type SourceSlot={id:string;puzzleId:string;versionId:string;versionPuzzleId:string;number:number;data:unknown;answer:unknown;valid:boolean;type:string;qualityScore?:number};
-export type SourceBook={title:string;revision:string;count:number;status:string;rights:boolean;mix?:FrozenMix;slots:SourceSlot[]};
+export type SourceSlot={id:string;puzzleId:string;versionId:string;versionPuzzleId:string;number:number;data:unknown;answer:unknown;valid:boolean;type:string;difficulty?:string;qualityScore?:number};
+export type SourceBook={title:string;theme?:string;revision:string;count:number;status:string;rights:boolean;mix?:FrozenMix;slots:SourceSlot[]};
 export const digest=(v:unknown)=>createHash("sha256").update(JSON.stringify(v)).digest("hex");
 export function fontBytes(explicit?:string){
  const configured=explicit??process.env.PUZZLE_PRINT_FONT;const choices=[configured,process.platform==="win32"?path.join(process.env.WINDIR||"C:\\Windows","Fonts","arial.ttf"):undefined,"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"].filter((p):p is string=>!!p);
@@ -33,6 +33,7 @@ type Grid={grid:string[][];words:string[];engine?:string;displayWords?:{display:
 type Paths={words:RenderBlock["paths"]};
 export function compose(book:SourceBook,input:LayoutPlan,font=fontBytes()):DocumentPlan{
  const layout=planSchema.parse(input),[width,height]=sizes[layout.size],errors:string[]=[],warnings:string[]=[];
+ const presentation=layout.presentation??defaultPresentation;
  const result:DocumentPlan={width,height,layout,title:book.title,revision:book.revision,pages:[],answerPages:[],errors,warnings,fontHash:createHash("sha256").update(font).digest("hex"),sourceDigest:digest(book),answerRefs:book.slots.map(s=>({number:s.number,versionId:s.versionId,digest:digest(s.answer)})),profileVersion:1};
  if(!["ready","exported"].includes(book.status)||book.slots.length!==book.count||!book.count)errors.push("Project must be complete and ready.");
  if(book.mix&&mixedIntegrity(book.mix,book.slots.map(s=>s.data)))errors.push("Mixed book has invalid or duplicate planned slots.");
@@ -52,8 +53,8 @@ export function compose(book:SourceBook,input:LayoutPlan,font=fontBytes()):Docum
  const left=(page:number)=>layout.margin+(layout.purpose==="print"&&page%2===1?layout.gutter:0);
  const w=width-2*layout.margin-(layout.purpose==="print"?layout.gutter:0),h=height-2*layout.margin-(layout.numbering?22:0);
  const newPage=(pages:Page[],kind:Page["kind"])=>{const p:Page={kind,number:pages.length+1,marginLeft:left(pages.length+1),blocks:[]};pages.push(p);return p;};
- const renderGroup=(pages:Page[],slots:SourceSlot[],answer:boolean)=>{
- const page=newPage(pages,answer?"answers":"puzzles"),cols=layout.density===4?2:1,rows=layout.density===1?1:2,gap=12,bw=(w-(cols-1)*gap)/cols,bh=(h-(rows-1)*gap)/rows;
+ const renderGroup=(pages:Page[],slots:SourceSlot[],answer:boolean,fullPage=false)=>{
+ const page=newPage(pages,answer?"answers":"puzzles"),density=fullPage?1:layout.density,cols=density===4?2:1,rows=density===1?1:2,gap=12,bw=(w-(cols-1)*gap)/cols,bh=(h-(rows-1)*gap)/rows;
  for(let i=0;i<slots.length;i++){const s=slots[i],d=s.data as Grid,a=s.answer as Paths,x=page.marginLeft+(i%cols)*(bw+gap),y=layout.margin+Math.floor(i/cols)*(bh+gap);
  const engineSlug=(d as {engine?:string}).engine;
  const label=(answer?"Solution ":"Puzzle ")+s.number+(book.mix&&engineSlug&&mixedTypes.includes(engineSlug as MixedType)?" - "+mixedLabels[engineSlug as MixedType]:"");
@@ -70,9 +71,32 @@ export function compose(book:SourceBook,input:LayoutPlan,font=fontBytes()):Docum
  const maze=isMaze?d as unknown as MazePayload:null;
  const grid=(scramble||secretCode)?[[""]]:odd?Array.from({length:odd.settings.rows},()=>Array<string>(odd.settings.choices+2).fill("")):mirror?Array.from({length:mirror.settings.size},()=>Array<string>(mirror.settings.size).fill("")):nonogram?Array.from({length:nonogram.settings.size+above},()=>Array<string>(nonogram.settings.size+left).fill("")):kakuro?kakuro.grid.map(row=>row.map(cell=>cell.kind==="white"&&cell.given?String(cell.given):"")):sudoku?sudoku.grid.map(row=>row.map(v=>v?String(v):"")):crossword?crossword.grid.map(row=>row.map(ch=>ch??"")):maze?Array.from({length:maze.settings.rows},()=>Array<string>(maze.settings.columns).fill("")):d.settings?.caseStyle==="lower"?d.grid.map(r=>r.map(c=>c.toLowerCase())):d.grid;
  const words=scramble||maze||crossword||secretCode||sudoku||kakuro||nonogram||mirror||odd?[]:d.displayWords?.map(e=>e.display)||d.words;
- try{const lines=odd?wrap("Find the one symbol that differs in the stated attribute.",layout.body,bw-8):mirror?wrap(answer?"Solid: original; dashed: reflected answer.":"Reflect each line across the dashed symmetry axis.",layout.body,bw-8):answer||scramble||crossword||secretCode||sudoku||kakuro||nonogram||mirror||odd?[]:wrap(words.join(" · "),layout.body,bw-8);
+ try{
+ const wordSearch=!odd&&!mirror&&!nonogram&&!kakuro&&!sudoku&&!crossword&&!secretCode&&!scramble&&!maze&&Array.isArray(d.grid)&&Array.isArray(d.words);
+ let wordDesign:RenderBlock["wordDesign"];
+ let wordHeight=0;
+ if(wordSearch){
+  const heading=answer?"Answer key":"Words to find",headingSize=Math.max(10,layout.body),step=lineH(layout.body),headStep=lineH(headingSize);
+  const list=answer?(presentation.showCoordinates?(a.words??[]).map(p=>p.word+": ("+p.startRow+", "+p.startCol+") – ("+p.endRow+", "+p.endCol+")"):[]):words;
+  const available=bw-12, gapCol=12;
+  let columns=1;
+  for(let n=Math.min(4,Math.max(1,list.length));n>=1;n--){const cw=(available-(n-1)*gapCol)/n;if(list.every(v=>measure(v,layout.body)<=cw)){columns=n;break;}}
+  const cw=(available-(columns-1)*gapCol)/columns,rows=Math.ceil(list.length/columns);
+  if(list.some(v=>measure(v,layout.body)>cw))throw Error("Word or coordinate exceeds available width");
+  const meta=!answer&&presentation.showDifficulty&&s.difficulty?"Difficulty: "+s.difficulty: "";
+  const quality=!answer&&presentation.showQuality&&s.qualityScore!==undefined?"Quality: "+s.qualityScore+"/100":"";
+  const note=[meta,quality].filter(Boolean).join("  ·  ");
+  const noteHeight=note?lineH(Math.min(layout.body,11)):0;
+  const instruction=answer?"Highlighted paths show the answers.":"Find the listed words in the grid.";
+  const instructionY=y+lineH(layout.titleSize),headingY=instructionY+step+3;
+  wordDesign={style:presentation.style,heading,headingY,headingSize,instruction,instructionY,items:[]};
+  for(let j=0;j<list.length;j++)wordDesign.items.push({text:list[j],x:x+4+Math.floor(j/rows)*(cw+gapCol),y:headingY+headStep+(j%rows)*step});
+  wordHeight=step+3+headStep+rows*step+noteHeight+4;
+  if(note){wordDesign.note=note;wordDesign.noteY=headingY+headStep+rows*step;}
+ }
+ const lines=wordSearch?[]:odd?wrap("Find the one symbol that differs in the stated attribute.",layout.body,bw-8):mirror?wrap(answer?"Solid: original; dashed: reflected answer.":"Reflect each line across the dashed symmetry axis.",layout.body,bw-8):answer||scramble||crossword||secretCode||sudoku||kakuro||nonogram||mirror||odd?[]:wrap(words.join(" · "),layout.body,bw-8);
  if(measure(label,layout.titleSize)>bw-8)throw Error("Puzzle heading does not fit");
- const titleH=lineH(layout.titleSize),wordsH=lines.length*lineH(layout.body),top=titleH+wordsH+12;
+ const titleH=lineH(layout.titleSize),wordsH=lines.length*lineH(layout.body),top=titleH+wordsH+12+wordHeight;
  const crosswordClues=crossword?[...crossword.entries.filter(e=>e.direction==="across").map(e=>"Across "+e.number+": "+e.clue),...crossword.entries.filter(e=>e.direction==="down").map(e=>"Down "+e.number+": "+e.clue)].flatMap(v=>wrap(v,Math.min(10,layout.body),bw-8)):[];
  const clueStep=lineH(Math.min(10,layout.body));
  const clueHeight=crossword?crosswordClues.length*clueStep+8:0;
@@ -85,14 +109,38 @@ export function compose(book:SourceBook,input:LayoutPlan,font=fontBytes()):Docum
  if(secretCode){if(codeRowHeight<Math.max(16,layout.body*1.5))throw Error("Secret Code rows cannot fit");if(measure(codeHints,Math.min(10,layout.body))>bw-8)throw Error("Secret Code hint key too wide");for(const row of codeRows)if(measure(row.encoded,Math.min(layout.body,11))>bw-8)throw Error("Code row too wide for page");}
  const rowHeight=scramble?Math.min(30,(bh-top-10)/scramble.items.length):0;
  if(scramble){if(rowHeight<Math.max(16,layout.body*1.35))throw Error("Word Scramble rows cannot fit at readable size");for(let i=0;i<scramble.items.length;i++){const item=scramble.items[i],solution=(a as unknown as ScrambleAnswer).words[i]?.word??"";const display=(answer?solution:item.scrambled)+(item.hint&&!answer?"  ("+item.hint+")":"");if(measure(String(item.number)+". "+display,layout.body)>bw-12)throw Error("Word Scramble answer too wide for page");}}
- page.blocks.push({...(odd?{odd:{rows:odd.rows,indices:answer?(a as unknown as OddAnswer).indices:undefined}}:{}),...(mirror?{mirror:{size:mirror.settings.size,axis:mirror.settings.axis,description:mirror.description,segments:mirror.segments,reflected:answer?(a as unknown as MirrorAnswer).segments:undefined}}:{}),...(nonogram?{nonogram:{rowClues:nonogram.rowClues,columnClues:nonogram.columnClues,solved:answer?(a as unknown as NonogramAnswer).grid:undefined,left,above,size:nonogram.settings.size}}:{}),...(kakuro?{kakuro:{cells:kakuro.grid,solved:(a as unknown as KakuroAnswer).grid,size:kakuro.settings.size}}:{}),...(sudoku?{sudoku:{size:sudoku.settings.size,boxRows:sudoku.settings.size===6?2:sudoku.settings.size===4?2:3,boxCols:sudoku.settings.size===6?3:sudoku.settings.size===4?2:3,givens:sudoku.grid,solved:(a as unknown as SudokuAnswer).grid}}:{}),...(crossword?{crossword:{filled:crossword.grid.map(row=>row.map(ch=>ch!==null)),numbers:crossword.grid.map((row,r)=>row.map((ch,c)=>ch===null?null:crossword.entries.find(e=>e.row===r&&e.col===c)?.number??null)),clues:crosswordClues,clueY:y+top+crossword.settings.size*cell+8,clueStep}}:{}),...(secretCode?{secretCode:{rows:codeRows,hints:codeHints,rowHeight:codeRowHeight}}:{}),...(scramble?{scramble:{rows:scramble.items.map((item,i)=>({...item,scrambled:scramble.settings.caseStyle==="lower"?item.scrambled.toLowerCase():item.scrambled,hint:scramble.settings.caseStyle==="lower"?item.hint.toLowerCase():item.hint,solution:scramble.settings.caseStyle==="lower"?(a as unknown as ScrambleAnswer).words[i].word.toLowerCase():(a as unknown as ScrambleAnswer).words[i].word})),rowHeight}}:{}),...(maze?{maze:{cells:maze.cells,path:(a as unknown as MazeAnswer).path}}:{}),number:s.number,label,grid,words,paths:answer&&!maze&&!scramble&&!crossword&&!secretCode&&!sudoku&&!kakuro&&!nonogram&&!mirror&&!odd?a.words:[],box:{x,y,w:bw,h:bh},gridX:x+(bw-grid[0].length*cell)/2,gridY:y+top,cell,lines,answer,versionId:s.versionId});
+ page.blocks.push({...(wordDesign?{wordDesign}:{}),...(odd?{odd:{rows:odd.rows,indices:answer?(a as unknown as OddAnswer).indices:undefined}}:{}),...(mirror?{mirror:{size:mirror.settings.size,axis:mirror.settings.axis,description:mirror.description,segments:mirror.segments,reflected:answer?(a as unknown as MirrorAnswer).segments:undefined}}:{}),...(nonogram?{nonogram:{rowClues:nonogram.rowClues,columnClues:nonogram.columnClues,solved:answer?(a as unknown as NonogramAnswer).grid:undefined,left,above,size:nonogram.settings.size}}:{}),...(kakuro?{kakuro:{cells:kakuro.grid,solved:(a as unknown as KakuroAnswer).grid,size:kakuro.settings.size}}:{}),...(sudoku?{sudoku:{size:sudoku.settings.size,boxRows:sudoku.settings.size===6?2:sudoku.settings.size===4?2:3,boxCols:sudoku.settings.size===6?3:sudoku.settings.size===4?2:3,givens:sudoku.grid,solved:(a as unknown as SudokuAnswer).grid}}:{}),...(crossword?{crossword:{filled:crossword.grid.map(row=>row.map(ch=>ch!==null)),numbers:crossword.grid.map((row,r)=>row.map((ch,c)=>ch===null?null:crossword.entries.find(e=>e.row===r&&e.col===c)?.number??null)),clues:crosswordClues,clueY:y+top+crossword.settings.size*cell+8,clueStep}}:{}),...(secretCode?{secretCode:{rows:codeRows,hints:codeHints,rowHeight:codeRowHeight}}:{}),...(scramble?{scramble:{rows:scramble.items.map((item,i)=>({...item,scrambled:scramble.settings.caseStyle==="lower"?item.scrambled.toLowerCase():item.scrambled,hint:scramble.settings.caseStyle==="lower"?item.hint.toLowerCase():item.hint,solution:scramble.settings.caseStyle==="lower"?(a as unknown as ScrambleAnswer).words[i].word.toLowerCase():(a as unknown as ScrambleAnswer).words[i].word})),rowHeight}}:{}),...(maze?{maze:{cells:maze.cells,path:(a as unknown as MazeAnswer).path}}:{}),number:s.number,label,grid,words,paths:answer&&!maze&&!scramble&&!crossword&&!secretCode&&!sudoku&&!kakuro&&!nonogram&&!mirror&&!odd?a.words:[],box:{x,y,w:bw,h:bh},gridX:x+(bw-grid[0].length*cell)/2,gridY:y+top,cell,lines,answer,versionId:s.versionId});
  }catch(e){errors.push("Page "+page.number+", puzzle "+s.number+": "+(e instanceof Error?e.message:"Layout does not fit")+". Choose fewer puzzles per page or a larger size.");}
  }};
  try{
  if(w<100||h<100)throw Error("Margins leave insufficient content space");
- if(layout.front){const page=newPage(result.pages,"title");let y=layout.margin+16;page.lines=[];for(const [t,size] of [[book.title,layout.titleSize],[layout.author,layout.body],[layout.instructions,layout.body]] as const){if(!t)continue;for(const text of wrap(t,size,w)){page.lines.push({text,size,y});y+=lineH(size);}y+=14;}if(y>height-layout.margin-22)errors.push("Front matter does not fit.");}
+ if(layout.front){
+  const page=newPage(result.pages,"title");
+  const title=presentation.coverTitle||book.title,theme=presentation.theme||book.theme||"";
+  page.coverDesign={style:presentation.style,title,subtitle:presentation.subtitle,theme,author:layout.author,count:book.count};
+  // Measure every cover field before rendering; long titles must never clip.
+  const titleLines=wrap(title,layout.titleSize+6,w-24);
+  const subLines=wrap(presentation.subtitle,layout.body,w-24),themeLines=wrap(theme,layout.body,w-24),authorLines=wrap(layout.author,layout.body,w-24);
+  const total=titleLines.length*lineH(layout.titleSize+6)+(subLines.length+themeLines.length+authorLines.length+1)*lineH(layout.body)+72;
+  if(total>h-20)errors.push("Cover text does not fit. Shorten the cover fields.");
+  page.lines=[];let y=layout.margin+Math.max(20,(h-total)/2);
+  for(const text of titleLines){page.lines.push({text,size:layout.titleSize+6,y});y+=lineH(layout.titleSize+6);}
+  y+=14;
+  for(const text of [...subLines,...themeLines,book.count+" Puzzles",...authorLines].filter(Boolean)){page.lines.push({text,size:layout.body,y});y+=lineH(layout.body);}
+  if(layout.instructions){y+=14;for(const text of wrap(layout.instructions,layout.body,w-24)){page.lines.push({text,size:layout.body,y});y+=lineH(layout.body);}}
+  if(y>height-layout.margin-22)errors.push("Front matter does not fit.");
+ }
  for(let i=0;i<book.slots.length;i+=layout.density){const group=book.slots.slice(i,i+layout.density);renderGroup(result.pages,group,false);if(layout.answers==="after")renderGroup(result.pages,group,true);}
- if(layout.answers==="back"||layout.answers==="separate")for(let i=0;i<book.slots.length;i+=layout.density)renderGroup(layout.answers==="back"?result.pages:result.answerPages,book.slots.slice(i,i+layout.density),true);
+ if(layout.answers==="back"||layout.answers==="separate"){
+  // Word-search answer grids get their own page, even in compact books.
+  const target=layout.answers==="back"?result.pages:result.answerPages;
+  for(let i=0;i<book.slots.length;){
+   const s=book.slots[i],word=s.type==="wordsearch";
+   if(word){renderGroup(target,[s],true,true);i++;continue;}
+   let end=i+1;while(end<book.slots.length&&end-i<layout.density&&book.slots[end].type!=="wordsearch")end++;
+   renderGroup(target,book.slots.slice(i,end),true);i=end;
+  }
+ }
  if(layout.purpose==="print"){if(layout.line<.75)errors.push("Print grid lines must be at least 0.75 pt.");const n=result.pages.length;if(n<24||n>300)errors.push("Print v1 supports 24–300 interior pages.");const inside=n<=150?27:36;if(layout.margin+layout.gutter<inside||layout.margin<18)errors.push("Print margins too small for page count.");}
  }catch(e){errors.push(e instanceof Error?e.message:"Layout failure");}
  doc.resume();doc.end();return result;
@@ -100,6 +148,28 @@ export function compose(book:SourceBook,input:LayoutPlan,font=fontBytes()):Docum
 export function drawPuzzleBlock(doc:PDFKit.PDFDocument,b:RenderBlock,l:LayoutPlan){
  const text=(t:string,x:number,y:number,size:number)=>{doc.fontSize(size).text(t,x,y,{lineBreak:false});};
  const center=(t:string,x:number,y:number,w:number,size:number)=>{doc.fontSize(size);text(t,x+(w-doc.widthOfString(t))/2,y,size);};
+ if(b.wordDesign){
+  const d=b.wordDesign;
+  doc.save();doc.fillColor(d.style==="color"?"#164e63":"#111111");
+  text(b.label,b.box.x,b.box.y,l.titleSize);
+  text(d.instruction,b.box.x+4,d.instructionY,l.body);
+  text(d.heading,b.box.x+4,d.headingY,d.headingSize);
+  for(const item of d.items)text(item.text,item.x,item.y,l.body);
+  if(d.note&&d.noteY!==undefined)text(d.note,b.box.x+4,d.noteY,Math.min(l.body,11));
+  doc.restore();
+  if(b.answer)for(const p of b.paths){
+   doc.save().strokeOpacity(.45).strokeColor(d.style==="color"?"#22a7b6":"#999999").lineWidth(b.cell*.7).lineCap("round")
+    .moveTo(b.gridX+(p.startCol+.5)*b.cell,b.gridY+(p.startRow+.5)*b.cell)
+    .lineTo(b.gridX+(p.endCol+.5)*b.cell,b.gridY+(p.endRow+.5)*b.cell).stroke().restore();
+  }
+  doc.save().strokeColor(d.style==="color"?"#7ca8b3":"#aaaaaa").lineWidth(Math.min(l.line,.55));
+  const x=b.gridX,y=b.gridY,c=b.cell;
+  for(let i=0;i<=b.grid.length;i++)doc.moveTo(x,y+i*c).lineTo(x+b.grid[0].length*c,y+i*c).stroke();
+  for(let i=0;i<=b.grid[0].length;i++)doc.moveTo(x+i*c,y).lineTo(x+i*c,y+b.grid.length*c).stroke();
+  doc.restore().fillColor("black");
+  for(let r=0;r<b.grid.length;r++)for(let col=0;col<b.grid[r].length;col++){doc.fontSize(l.cellText);center(b.grid[r][col],x+col*c,y+r*c+(c-doc.currentLineHeight())/2,c,l.cellText);}
+  return;
+ }
  text(b.label,b.box.x,b.box.y,l.titleSize);doc.fontSize(l.titleSize);let y=b.box.y+doc.currentLineHeight(true)+2;doc.fontSize(l.body);const step=doc.currentLineHeight(true)+2;for(const line of b.lines){text(line,b.box.x,y,l.body);y+=step;}
  if(b.odd){
   const q=b.odd,cell=b.cell,xx=b.gridX,yy=b.gridY;
@@ -175,7 +245,14 @@ export async function renderPlan(plan:DocumentPlan,answerFile=false,font=fontByt
  try{doc.font(font);const l=plan.layout;const text=(t:string,x:number,y:number,size:number)=>{doc.fontSize(size).text(t,x,y,{lineBreak:false});};
  const center=(t:string,x:number,y:number,w:number,size:number)=>{doc.fontSize(size);text(t,x+(w-doc.widthOfString(t))/2,y,size);};
  for(const page of pages){doc.addPage({size:[plan.width,plan.height],margin:0});doc.strokeColor("black").fillColor("black").lineWidth(l.line);
- for(const line of page.lines||[])text(line.text,page.marginLeft,line.y,line.size);
+ if(page.coverDesign){
+  const c=page.coverDesign;
+  if(c.style==="color"){doc.save().fillColor("#e6f4f5").rect(0,0,plan.width,14).fill();doc.fillColor("#146478").rect(0,14,plan.width,4).fill().restore();}
+  else {doc.save().strokeColor("#999999").lineWidth(.7).moveTo(page.marginLeft,l.margin+8).lineTo(plan.width-page.marginLeft,l.margin+8).stroke().restore();}
+  doc.fillColor(c.style==="color"?"#164e63":"#111111");
+  for(const line of page.lines||[])center(line.text,page.marginLeft,line.y,plan.width-2*page.marginLeft,line.size);
+  doc.fillColor("black");
+ }else for(const line of page.lines||[])text(line.text,page.marginLeft,line.y,line.size);
  for(const b of page.blocks)drawPuzzleBlock(doc,b,l);
  if(l.numbering&&page.kind!=="title")center(String(page.number),0,plan.height-l.margin-14,plan.width,10);
  }doc.end();}catch(e){(doc as unknown as import("node:stream").Readable).destroy();throw e;}

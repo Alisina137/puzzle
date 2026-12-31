@@ -30,6 +30,7 @@ jobs:
       - run: npm run type-check
       - run: npm run test:lab-samples
       - run: npm run test:cover-readiness
+      - run: npm run test:word-search-presentation
       - run: npx vitest run tests/lab-session.test.tsx
   checks:
     if: github.event_name == 'workflow_dispatch'

@@ -8,6 +8,7 @@ export interface ExportOptions {
   pageSize?: "A4" | "Letter";
   includeSolutions?: boolean;
   solutionPlacement?: "back" | "after";
+  presentation?:import("@/lib/composer-contract").BookPresentation;
 }
 
 export interface ExportResult {
@@ -48,6 +49,7 @@ export class ExportService {
           pageSize: options.pageSize,
           includeSolutions: options.includeSolutions,
           solutionPlacement: options.solutionPlacement,
+          ...(options.presentation?{presentation:options.presentation}:{}),
         },
       },
     });
