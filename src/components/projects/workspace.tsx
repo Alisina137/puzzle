@@ -6,11 +6,23 @@ import {useSession} from "next-auth/react";
 import {studioQueryKey, workspaceFetch} from "@/lib/studio-query-policy";
 import {useConnectionStatus} from "@/hooks/useConnectionStatus";
 
+export class WorkspaceRequestError extends Error {
+ constructor(message:string,public status:number,public code?:string){super(message);this.name="WorkspaceRequestError";}
+}
 export async function jsonRequest<T>(url:string,init?:RequestInit):Promise<T>{
  const response=await workspaceFetch(url,{cache:"no-store",...init,headers:{...(init?.body?{"Content-Type":"application/json"}:{}),...init?.headers},signal:init?.signal??AbortSignal.timeout(65000)});
  const data=await response.json().catch(()=>null);
- if(!response.ok||data?.success===false)throw new Error(typeof data?.error==="string"?data.error:"Request failed; retry");
+ if(!response.ok||data?.success===false)throw new WorkspaceRequestError(typeof data?.error==="string"?data.error:"Request failed; retry",response.status,typeof data?.code==="string"?data.code:undefined);
+ if(data===null)throw new WorkspaceRequestError("The server returned an unreadable response. Retry.",response.status);
  return data as T;
+}
+
+// Release the deadline timer and abort listener after every read.
+export function readDeadline(signal:AbortSignal,ms:number){
+ const controller=new AbortController(),abort=()=>controller.abort(signal.reason);
+ if(signal.aborted)abort();else signal.addEventListener("abort",abort,{once:true});
+ const timer=setTimeout(()=>controller.abort(new Error("Request timed out. Retry.")),ms);
+ return {signal:controller.signal,dispose:()=>{clearTimeout(timer);signal.removeEventListener("abort",abort);}};
 }
 
 export function useRemote<T>(url:string,interval=0){
@@ -21,8 +33,12 @@ export function useRemote<T>(url:string,interval=0){
  const key=studioQueryKey(owner,url);
  const query=useQuery({
    queryKey:key,
-   enabled:!!owner,
-   queryFn:({signal})=>jsonRequest<T>(url,{signal:AbortSignal.any([signal,AbortSignal.timeout(65000)])}),
+   enabled:!!owner&&online,
+   networkMode:"always",
+   queryFn:async({signal})=>{
+     const deadline=readDeadline(signal,25000);
+     try{return await jsonRequest<T>(url,{signal:deadline.signal});}finally{deadline.dispose();}
+   },
    refetchInterval:interval||false,
    refetchIntervalInBackground:false,
  });

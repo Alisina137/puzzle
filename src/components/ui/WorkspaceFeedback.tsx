@@ -33,7 +33,7 @@ export function FormIssues({issues,onNavigate}:{issues:readonly FormIssue[];onNa
 export function WorkspaceSkeleton({kind="cards",label="Loading workspace",count=3}:{kind?:"cards"|"rows"|"table"|"detail";label?:string;count?:number}){
   const n=Math.max(1,Math.min(6,count));
   return <div role="status" aria-label={label} className="studio-skeleton" aria-busy="true">
-    <span className="sr-only">{label}…</span>
+    <div className="studio-loading studio-loading-compact"><span className="studio-spinner" aria-hidden="true"/><span>{label}…</span></div>
     <div aria-hidden="true" className={kind==="cards"?"grid gap-4 sm:grid-cols-2 2xl:grid-cols-3":"space-y-3"}>
       {Array.from({length:kind==="detail"?1:n},(_,i)=><div key={i} className={"studio-skeleton-item "+(kind==="table"?"studio-skeleton-row":"")}>
         {kind==="table"?<>{[35,18,20,14].map((w,j)=><span key={j} className="studio-skeleton-line" style={{width:w+"%"}}/>)}</>:

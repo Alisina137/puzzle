@@ -59,3 +59,18 @@ test("failed mutations do not invalidate successful reads",async()=>{
   await expect(jsonRequest("/api/projects/a",{method:"PATCH",body:"{}"})).rejects.toThrow("Denied");
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
+
+test("read deadlines abort stalled requests and release timers after completion",async()=>{
+ const {readDeadline}=await import("@/components/projects/workspace");
+ vi.useFakeTimers();
+ try{
+  const parent=new AbortController(),deadline=readDeadline(parent.signal,25000);
+  vi.advanceTimersByTime(25000);
+  expect(deadline.signal.aborted).toBe(true);
+  deadline.dispose();
+  const finished=readDeadline(parent.signal,25000);
+  finished.dispose();vi.advanceTimersByTime(25000);
+  expect(finished.signal.aborted).toBe(false);
+  parent.abort();expect(finished.signal.aborted).toBe(false);
+ }finally{vi.useRealTimers();}
+});
