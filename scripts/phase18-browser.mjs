@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {pathToFileURL} from "node:url";
+import {PrismaClient} from "@prisma/client";
+import bcrypt from "bcryptjs";
+
+assert.equal(process.env.PUZZLE_TEST_ISOLATED,"1");
+assert.equal(process.env.DATABASE_URL,"postgresql://puzzle_test:local_ci_password@127.0.0.1:5432/puzzle_stabilization");
+const {chromium}=await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href);
+const db=new PrismaClient(),browser=await chromium.launch(),context=await browser.newContext();
+const page=await context.newPage(),origin="http://127.0.0.1:3000";
+try{
+ const email="phase18-"+randomUUID()+"@example.test",password="Disposable-phase18-password";
+ await db.user.create({data:{email,name:"Phase 18 test",password:await bcrypt.hash(password,10)}});
+ await page.goto(origin+"/login");
+ await page.locator("#login-email").fill(email);await page.locator("#login-password").fill(password);
+ await page.getByRole("button",{name:"Sign In",exact:true}).click();await page.waitForURL(/\/dashboard/);
+ await page.goto(origin+"/projects/new");
+ await page.getByRole("button",{name:"Continue",exact:true}).click();
+ await page.getByRole("alert").getByRole("link",{name:/Enter a title/}).click();
+ await page.waitForFunction(()=>document.activeElement?.id==="project-title");
+ await page.getByLabel("Project title").fill("Phase 18 feedback");
+ await page.getByRole("button",{name:"Save draft",exact:true}).click();
+ await page.waitForURL(/\/projects\/[^/]+$/);
+ await page.goto(origin+"/projects");
+ const rename=page.getByRole("button",{name:"Rename",exact:true}).first();await rename.waitFor();await rename.click();
+ const dialog=page.getByRole("dialog",{name:"Rename project"});await dialog.waitFor();
+ await page.keyboard.press("Escape");await dialog.waitFor({state:"hidden"});
+ assert.equal(await rename.evaluate(el=>el===document.activeElement),true);
+ const nav=page.getByRole("navigation",{name:"Workspace sections"});
+ await nav.getByRole("button",{name:"Active",exact:true}).focus();await page.keyboard.press("ArrowRight");
+ assert.equal(await nav.getByRole("button",{name:"Archived",exact:true}).getAttribute("aria-current"),"page");
+ await page.keyboard.press("ArrowLeft");
+ await page.getByRole("button",{name:"Rename",exact:true}).first().waitFor();
+ await context.setOffline(true);
+ await page.getByText(/You are offline. Previously loaded/).waitFor();
+ await page.getByText("Phase 18 feedback",{exact:true}).waitFor();
+ await context.setOffline(false);
+ await page.getByText(/You are offline. Previously loaded/).waitFor({state:"hidden"});
+ console.log("Phase 18 browser checks passed: validation focus, dialog dismissal and focus, keyboard navigation, offline cache.");
+}finally{await browser.close();await db.$disconnect();}

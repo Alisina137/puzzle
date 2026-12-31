@@ -79,6 +79,7 @@ jobs:
           trap 'kill "$WEB_PID" 2>/dev/null || true; tail -n 80 /tmp/studio-web.log' EXIT
           node --import tsx scripts/studio-browser.mjs
           node --import tsx scripts/project-browser.mjs
+          node --import tsx scripts/phase18-browser.mjs
           node --import tsx scripts/engine-browser.mjs
           node --import tsx scripts/composer-browser.mjs
           node --import tsx scripts/maze-browser.mjs
