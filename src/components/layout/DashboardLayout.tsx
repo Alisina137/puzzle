@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import { Header } from "./Header";
 import { Sidebar } from "./Sidebar";
 import { Loader2 } from "lucide-react";
+import {useConnectionStatus} from "@/hooks/useConnectionStatus";
 
 export function DashboardLayout({ children }: { children: React.ReactNode }) {
   const {isLoading,isAuthenticated,user} = useAuth();
   const router = useRouter();
+  const online=useConnectionStatus();
   const [collapsed,setCollapsed] = useState(false);
   const drawer = useRef<HTMLDialogElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -29,6 +31,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
     <dialog ref={drawer} aria-label="Workspace navigation" className="fixed inset-y-0 left-0 m-0 h-full max-h-full w-72 max-w-[90vw] border-0 p-0 backdrop:bg-slate-900/50" onClose={()=>menuButton.current?.focus()} onClick={e=>{if(e.target===e.currentTarget)e.currentTarget.close();}}><Sidebar onClose={()=>drawer.current?.close()}/></dialog>
     <div className={collapsed?"xl:pl-16":"xl:pl-[232px]"}>
       <Header menuRef={menuButton} onMenuClick={()=>{if(!drawer.current?.open)drawer.current?.showModal();}}/>
+      {!online&&<div className="studio-offline" role="status">You are offline. Previously loaded workspace data may be out of date; saving requires a connection.</div>}
       <main id="main-content" className="mx-auto max-w-[1600px] min-w-0 px-4 py-6 md:px-5 xl:px-8 xl:py-8" tabIndex={-1}>{children}</main>
     </div>
   </div>;
