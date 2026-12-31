@@ -13,7 +13,25 @@ on:
 permissions:
   contents: read
 jobs:
+  development:
+    # Routine pushes/PRs run focused checks. The full service/browser matrix
+    # remains available only via the exact-SHA Code 6 dispatch below.
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run db:generate
+      - run: npm run type-check
+      - run: npm run test:lab-samples
+      - run: npx vitest run tests/lab-session.test.tsx
   checks:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     services:
@@ -70,6 +88,8 @@ jobs:
           npx prisma db push --skip-generate
       - name: Phase 20 isolated 1,000-record pagination acceptance
         run: node --import tsx scripts/phase20-pagination-check.mjs
+      - name: Verify deterministic Lab samples
+        run: npm run test:lab-samples
       - run: npm run build
       - name: Isolated HTTP, worker and PDF regression
         run: |
@@ -98,6 +118,7 @@ jobs:
           node --import tsx scripts/project-browser.mjs
           node --import tsx scripts/phase18-browser.mjs
           node --import tsx scripts/phase20-browser.mjs
+          node --import tsx scripts/phase21-browser.mjs
           node --import tsx scripts/engine-browser.mjs
           node --import tsx scripts/composer-browser.mjs
           node --import tsx scripts/maze-browser.mjs

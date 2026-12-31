@@ -1,4 +1,5 @@
 "use client";
+import {LabTools} from "@/components/engines/LabSession";
 import {useState} from "react";
 import Link from "next/link";
 import {useRouter} from "next/navigation";
@@ -27,7 +28,7 @@ export default function SudokuLab(){
   try{sessionStorage.setItem("studio-sudoku-config",JSON.stringify({settings,seed}))}catch{setError("Browser session storage is required to transfer these settings.");return;}
   router.push("/projects/new?engine=sudoku");
  }
- return <DashboardLayout><div className="space-y-5"><Link href="/generators" className="text-sm font-semibold text-indigo-700">Back to Puzzle Lab</Link><header><h1 className="text-[28px] font-semibold">Sudoku Puzzle Engine</h1><p className="text-sm text-slate-600">Generate reproducible 4×4, 6×6 and 9×9 number puzzles with exactly one verified solution and recorded difficulty evidence.</p></header>
+ return <DashboardLayout><div className="space-y-5"><Link href="/generators" className="text-sm font-semibold text-indigo-700">Back to Puzzle Lab</Link><header><h1 className="text-[28px] font-semibold">Sudoku Puzzle Engine</h1><LabTools engine="sudoku"/><p className="text-sm text-slate-600">Generate reproducible 4×4, 6×6 and 9×9 number puzzles with exactly one verified solution and recorded difficulty evidence.</p></header>
  <div className="grid items-start gap-4 lg:grid-cols-[minmax(290px,350px)_minmax(0,1fr)]"><section className="studio-panel space-y-4"><h2 className="font-semibold">Configure puzzle</h2>
  <label className="block text-sm">Preset<select aria-label="Difficulty preset" className="studio-field mt-1" value={settings.difficulty} onChange={e=>{setSettings(v=>({...v,difficulty:e.target.value as SudokuSettings["difficulty"]}));setResult(null);setShow(false)}}>{["Easy","Medium","Hard","Expert"].map(x=><option key={x}>{x}</option>)}</select></label>
  <SudokuSettingsFields value={settings} change={v=>{setSettings(v);setResult(null);setShow(false)}}/>

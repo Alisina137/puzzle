@@ -1,4 +1,5 @@
 "use client";
+import {LabTools} from "@/components/engines/LabSession";
 import {useState} from "react";
 import Link from "next/link";
 import {useRouter} from "next/navigation";
@@ -21,7 +22,7 @@ export default function KakuroLab(){
  function create(){if(!preview)return;try{sessionStorage.setItem("studio-kakuro-config",JSON.stringify({settings,seed}))}catch{setError("Unable to save Kakuro settings in browser session");return;}router.push("/projects/new?engine=kakuro");}
  return <DashboardLayout><div className="space-y-5">
  <Link href="/generators" className="text-sm font-semibold text-indigo-700">Back to Puzzle Lab</Link>
- <header><h1 className="text-[28px] font-semibold">Kakuro Puzzle Engine</h1><p className="text-sm text-slate-600">Fill each white run with nonrepeating digits from 1–9. Match the Across and Down clue sums to complete a uniquely solvable number crossword.</p></header>
+ <header><h1 className="text-[28px] font-semibold">Kakuro Puzzle Engine</h1><LabTools engine="kakuro"/><p className="text-sm text-slate-600">Fill each white run with nonrepeating digits from 1–9. Match the Across and Down clue sums to complete a uniquely solvable number crossword.</p></header>
  <div className="grid items-start gap-4 lg:grid-cols-[minmax(290px,350px)_minmax(0,1fr)]"><section className="studio-panel space-y-4"><h2 className="font-semibold">Configure Kakuro</h2>
  <label className="block text-sm">Difficulty preset<select aria-label="Difficulty preset" className="studio-field mt-1" value={settings.difficulty} onChange={e=>{const difficulty=e.target.value as KakuroSettings["difficulty"];setSettings(v=>({...v,difficulty}));setPreview(null);}}>{["Easy","Medium","Hard","Expert"].map(x=><option key={x}>{x}</option>)}</select></label>
  <KakuroSettingsFields value={settings} change={v=>{setSettings(v);setPreview(null);}}/>

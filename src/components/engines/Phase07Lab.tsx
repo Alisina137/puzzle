@@ -1,5 +1,6 @@
 "use client";
 import {useState} from "react";
+import {LabTools} from "@/components/engines/LabSession";
 import {useRouter} from "next/navigation";
 import Link from "next/link";
 import {DashboardLayout} from "@/components/layout/DashboardLayout";
@@ -39,7 +40,7 @@ export function Phase07Lab({engine}:{engine:"crossword"|"secret-code"}){
  }
  return <DashboardLayout><div className="space-y-5">
   <Link href="/generators" className="text-sm font-medium text-indigo-700">Back to Puzzle Lab</Link>
-  <header><h1 className="text-[28px] font-semibold">{label} Puzzle Engine</h1><p className="text-sm text-slate-600">{isCrossword?"Place crossing words into a connected numbered Across and Down grid. Clues use transparent anagrams or first-letter hints, not unverified dictionary definitions.":"Crack a single consistent number-to-letter substitution with starter hints and verified solution words."}</p></header>
+  <header><h1 className="text-[28px] font-semibold">{label} Puzzle Engine</h1><LabTools engine={engine}/><p className="text-sm text-slate-600">{isCrossword?"Place crossing words into a connected numbered Across and Down grid. Clues use transparent anagrams or first-letter hints, not unverified dictionary definitions.":"Crack a single consistent number-to-letter substitution with starter hints and verified solution words."}</p></header>
   <div className="grid items-start gap-4 lg:grid-cols-[minmax(290px,350px)_minmax(0,1fr)]">
    <section className="studio-panel space-y-4"><h2 className="font-semibold">Configure puzzle</h2>
    <label className="block text-sm">Difficulty preset<select aria-label="Difficulty preset" className="studio-field mt-1" value={difficulty} onChange={e=>{const level=e.target.value;setDifficulty(level);if(level!=="Custom"){if(isCrossword)setCross(crosswordPreset(level));else setSecret(secretCodePreset(level));}setResult(null);setShow(false);}}>{["Easy","Medium","Hard","Expert","Custom"].map(v=><option key={v}>{v}</option>)}</select></label>

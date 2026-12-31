@@ -1,4 +1,5 @@
 "use client";
+import {LabTools} from "@/components/engines/LabSession";
 import {useState} from "react";
 import Link from "next/link";
 import {useRouter} from "next/navigation";
@@ -21,7 +22,7 @@ export default function NonogramLab(){
  function create(){if(!preview)return;try{sessionStorage.setItem("studio-nonogram-config",JSON.stringify({settings,seed}))}catch{setError("Unable to save Nonogram settings in browser session");return;}router.push("/projects/new?engine=nonogram");}
  return <DashboardLayout><div className="space-y-5">
  <Link href="/generators" className="text-sm font-semibold text-indigo-700">Back to Puzzle Lab</Link>
- <header><h1 className="text-[28px] font-semibold">Nonogram Puzzle Engine</h1><p className="text-sm text-slate-600">Shade cells to match consecutive runs in every row and column. Leave at least one blank between adjacent runs.</p></header>
+ <header><h1 className="text-[28px] font-semibold">Nonogram Puzzle Engine</h1><LabTools engine="nonogram"/><p className="text-sm text-slate-600">Shade cells to match consecutive runs in every row and column. Leave at least one blank between adjacent runs.</p></header>
  <div className="grid items-start gap-4 lg:grid-cols-[minmax(290px,350px)_minmax(0,1fr)]"><section className="studio-panel space-y-4"><h2 className="font-semibold">Configure Nonogram</h2>
  <label className="block text-sm">Difficulty preset<select aria-label="Difficulty preset" className="studio-field mt-1" value={settings.difficulty} onChange={e=>{const difficulty=e.target.value as NonogramSettings["difficulty"];setSettings(v=>({...v,difficulty}));setPreview(null);}}>{["Easy","Medium","Hard","Expert"].map(x=><option key={x}>{x}</option>)}</select></label>
  <NonogramSettingsFields value={settings} change={v=>{setSettings(v);setPreview(null);}}/>

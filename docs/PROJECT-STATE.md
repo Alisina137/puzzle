@@ -29,3 +29,11 @@ major list and cross-owner checks; Chromium production-build browser paging,
 search and selection; 148 stabilization tests passed (2 skipped), 58 Vitest
 tests passed, TypeScript and production build passed. GitHub verification is
 recorded in the Actions run for the integrated commit.
+
+## Phase 21 — consistent Lab review
+Audit slice D: validated real-engine sample thumbnails, searchable catalog,
+editorial guidance and confirmed reset across all ten Labs. Existing generator,
+rights and project contracts are unchanged. Local verification and the exact
+integrated CI result are tracked with the Phase 21 commit. Routine CI is
+focused; full GitHub verification is reserved for exact-SHA Code 6/7 dispatch
+or an applicable mandatory risk gate. No live database or deployment changes.
