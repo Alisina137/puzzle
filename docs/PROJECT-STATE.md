@@ -37,3 +37,9 @@ rights and project contracts are unchanged. Local verification and the exact
 integrated CI result are tracked with the Phase 21 commit. Routine CI is
 focused; full GitHub verification is reserved for exact-SHA Code 6/7 dispatch
 or an applicable mandatory risk gate. No live database or deployment changes.
+
+## Phase 22 — print and cover readiness
+Audit slice E: owner-scoped, paginated cover inventory; verified source and
+artifact hashes; measured print readiness and frozen-versus-current export
+history. No schema migration or live deployment. See
+PHASE-22-COVER-READINESS.md for isolated verification and limitations.

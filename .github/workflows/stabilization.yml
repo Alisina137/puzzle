@@ -29,6 +29,7 @@ jobs:
       - run: npm run db:generate
       - run: npm run type-check
       - run: npm run test:lab-samples
+      - run: npm run test:cover-readiness
       - run: npx vitest run tests/lab-session.test.tsx
   checks:
     if: github.event_name == 'workflow_dispatch'
@@ -88,6 +89,10 @@ jobs:
           npx prisma db push --skip-generate
       - name: Phase 20 isolated 1,000-record pagination acceptance
         run: node --import tsx scripts/phase20-pagination-check.mjs
+      - name: Phase 22 isolated cover inventory acceptance
+        run: node --import tsx scripts/phase22-cover-inventory.ts
+      - name: Verify cover readiness and file integrity
+        run: npm run test:cover-readiness
       - name: Verify deterministic Lab samples
         run: npm run test:lab-samples
       - run: npm run build
@@ -119,6 +124,7 @@ jobs:
           node --import tsx scripts/phase18-browser.mjs
           node --import tsx scripts/phase20-browser.mjs
           node --import tsx scripts/phase21-browser.mjs
+          node --import tsx scripts/phase22-browser.mjs
           node --import tsx scripts/engine-browser.mjs
           node --import tsx scripts/composer-browser.mjs
           node --import tsx scripts/maze-browser.mjs

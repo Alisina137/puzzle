@@ -3,7 +3,7 @@ import {Prisma} from "@prisma/client";
 import {withOwnedBookLock} from "@/modules/book/book-lock";
 import {studioMetadata,mergeStudio,editableStatus,projectLayout} from "@/lib/project-contract";
 import {coverSchema,defaultCover,wrapDimensions,confirmCalculator,type CoverSpec,type PrintProfile,type MarketingSpec} from "@/lib/cover-contract";
-import {currentPlan,snapshotOf,downloadStudio,StudioExportError} from "./studio-export";
+import {currentPlan,snapshotOf,downloadStudio,fileAvailable,StudioExportError} from "./studio-export";
 import {coverPlan,renderCover} from "@/modules/pdf/cover-render";
 import {coverContent} from "./cover-content";
 import {smartPlan,renderSmartCover,renderBackCover,type CoverContent} from "@/modules/pdf/smart-cover-render";
@@ -13,6 +13,8 @@ async function attachArtwork(owner:string,spec:CoverSpec,content:CoverContent){i
 import {watermarkSample} from "./marketing-render";
 import {classic,sizes,planSchema} from "@/lib/composer-contract";
 import {sameInterior} from "./interior-identity";
+import {coverSourceReadiness} from "./cover-readiness";
+import {LIST_SIZE,pageResult} from "@/lib/list-pagination";
 import {rasterPage,zipFiles,pngSize,sha,imageSize,convertImage,marketingMockup,rasterizerReady,previewArtifact} from "./marketing-render";
 import {randomUUID,createHash} from "node:crypto";
 import {createReadStream} from "node:fs";
@@ -38,7 +40,7 @@ async function interior(owner:string,bookId:string,interiorId:string,print=false
 }
 export async function coverDetails(owner:string,id:string){
  const b=await bookFor(owner,id),[width,height]=dimensions(b.generationSettings),[content,rasterAvailable]=await Promise.all([coverContent(owner,id),rasterizerReady()]);
- const rows=await prisma.export.findMany({where:{bookId:id,userId:owner,format:{in:["cover-asset","studio-pdf"]},status:"completed"},orderBy:{createdAt:"desc"},take:100});
+ const rows=await prisma.export.findMany({where:{bookId:id,userId:owner,format:{in:["cover-asset","studio-pdf"]},status:"completed"},orderBy:{createdAt:"desc"},take:20});
  const assets=[];const covers=rows.filter(r=>r.format==="cover-asset");for(let i=0;i<covers.length;i+=4)assets.push(...await Promise.all(covers.slice(i,i+4).map(async r=>{const p=manifestSchema.safeParse(r.options);return p.success?{id:r.id,kind:p.data.kind,name:p.data.name,bytes:p.data.bytes,createdAt:r.createdAt,available:await validFile(r.id,p.data)}:null;})));
  return {revision:b.updatedAt.toISOString(),spec:specFor(b,content),history:history(b.generationSettings),facts:content.facts,variations:choices(content.facts),visualTypes:content.visuals.map(v=>v.type),availableSamples:content.availableSamples??[],width,height,editable:editableStatus(b.status),projectStatus:b.status,rasterAvailable,assets:assets.filter(Boolean),interiors:rows.filter(r=>r.format==="studio-pdf").flatMap(r=>{const s=snapshotOf(r.options);return s?[{id:r.id,title:s.plan.title,createdAt:r.createdAt,width:s.plan.width,height:s.plan.height,pageCount:s.plan.pages.length,purpose:s.plan.layout.purpose,pages:s.plan.pages.map((p,i)=>({number:i+1,kind:p.kind}))}]:[]})};
 }
@@ -64,3 +66,52 @@ export async function createCoverAsset(owner:string,id:string,revision:string,ki
  }catch(e){await fs.unlink(target+".tmp").catch(()=>{});await fs.unlink(target).catch(()=>{});throw e;}
 }
 export async function downloadCover(owner:string,id:string,assetId:string){const row=await prisma.export.findFirst({where:{id:assetId,bookId:id,userId:owner,book:{userId:owner},format:"cover-asset",status:"completed"}}),p=manifestSchema.safeParse(row?.options);if(!p.success||!await validFile(assetId,p.data))throw new StudioExportError("Cover artifact unavailable",404);const buffer=await fs.readFile(artifactPath(assetId,p.data.name));if(sha(buffer)!==p.data.sha256)throw new StudioExportError("Artifact changed",409);return {buffer,name:p.data.name};}
+
+// Read-only, owner-scoped inventory. File checks never expose local paths.
+// A snapshot is reusable only when the actual PDF and current measured interior match.
+export async function coverInventory(owner:string,id:string,kind:"sources"|"artifacts",page:number){
+ await bookFor(owner,id);
+ const format=kind==="sources"?"studio-pdf":"cover-asset";
+ const where={bookId:id,userId:owner,book:{userId:owner},format,status:"completed"};
+ const [total,rows]=await Promise.all([
+  prisma.export.count({where}),
+  prisma.export.findMany({where,orderBy:[{createdAt:"desc"},{id:"desc"}],skip:(page-1)*LIST_SIZE,take:LIST_SIZE})
+ ]);
+ const current=kind==="sources"&&rows.length?await currentPlan(owner,id):null;
+ const items=[];
+ // Bound simultaneous disk reads, including on large retained histories.
+ for(let i=0;i<rows.length;i+=4){
+  const batch=await Promise.all(rows.slice(i,i+4).map(async row=>{
+   if(kind==="artifacts"){
+    const m=manifestSchema.safeParse(row.options);if(!m.success)return null;
+    const source=m.data.source as {revision?:unknown;interiorHash?:unknown}|null;
+    return {id:row.id,kind:m.data.kind,name:m.data.name,bytes:m.data.bytes,sha256:m.data.sha256,
+     available:await validFile(row.id,m.data),createdAt:row.createdAt,
+     revision:typeof source?.revision==="string"?source.revision:null,
+     interiorHash:typeof source?.interiorHash==="string"&&/^[a-f0-9]{64}$/.test(source.interiorHash)?source.interiorHash:null};
+   }
+   const snap=snapshotOf(row.options);if(!snap)return null;
+   const file=snap.files.find(f=>f.kind==="interior"),available=!!file&&await fileAvailable(row.id,file);
+   const readiness=coverSourceReadiness(snap.plan,current!.plan,available);
+   return {id:row.id,title:snap.plan.title,width:snap.plan.width,height:snap.plan.height,
+    pageCount:snap.plan.pages.length,purpose:snap.plan.layout.purpose,pages:snap.plan.pages.map((p,n)=>({number:n+1,kind:p.kind})),
+    ...readiness,sha256:file?.sha256??null,createdAt:row.createdAt};
+  }));
+  items.push(...batch.filter(x=>x!==null));
+ }
+ return pageResult(items,total,page);
+}
+export async function coverArtifactDetails(owner:string,id:string){
+ const row=await prisma.export.findFirst({where:{id,userId:owner,book:{userId:owner},format:"cover-asset"}});
+ if(!row)throw new StudioExportError("Cover artifact unavailable",404);
+ const m=manifestSchema.safeParse(row.options);
+ if(!m.success)throw new StudioExportError("Invalid retained cover manifest");
+ const source=m.data.source as {revision?:unknown;interiorHash?:unknown}|null;
+ const available=row.status==="completed"&&await validFile(id,m.data);
+ return {id:row.id,bookId:row.bookId,status:row.status==="completed"&&!available?"expired":row.status,
+  format:row.format,title:m.data.spec.title,createdAt:row.createdAt,legacy:false,coverAsset:true,
+  artifact:{kind:m.data.kind,name:m.data.name,bytes:m.data.bytes,sha256:m.data.sha256,available,
+   revision:typeof source?.revision==="string"?source.revision:null,
+   interiorHash:typeof source?.interiorHash==="string"&&/^[a-f0-9]{64}$/.test(source.interiorHash)?source.interiorHash:null},
+  files:[]};
+}

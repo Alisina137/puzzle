@@ -7,6 +7,7 @@ import {withOwnedBookLock} from "@/modules/book/book-lock";
 import {studioMetadata,mergeStudio,editableStatus,projectLayout} from "@/lib/project-contract";
 import {classic,planSchema,type DocumentPlan,type LayoutPlan} from "@/lib/composer-contract";
 import {readSource} from "@/modules/pdf/composer-source";
+import {sameInterior} from "./interior-identity";
 import {compose,digest,renderPlan} from "@/modules/pdf/composer";
 export class StudioExportError extends Error{constructor(message:string,public status=409){super(message)}}
 export class StudioRevisionConflict extends StudioExportError{}
@@ -60,8 +61,15 @@ export async function runStudioExport(owner:string,id:string,retry=false){
  if(!done.count)throw Error("Export claim lost");return await record(owner,id);
  }catch{for(const file of created)await fs.unlink(file).catch(()=>{});await prisma.export.updateMany({where:{id,userId:owner,status:"processing",options:{equals:json(claimed)}},data:{status:"failed",options:json({...snapshot,error:"Rendering or local storage failed. Retry the retained snapshot."})}}).catch(()=>{});return await record(owner,id);}
 }
-async function fileAvailable(id:string,f:FileInfo){try{const info=await fs.lstat(filePath(id,f.name));return info.isFile()&&!info.isSymbolicLink()&&info.size===f.bytes&&requireHash(await fs.readFile(filePath(id,f.name)))===f.sha256;}catch{return false;}}
-export async function studioDetails(owner:string,id:string){const row=await record(owner,id),s=snapshotOf(row.options);if(!s)return {id:row.id,bookId:row.bookId,status:row.status,format:row.format,createdAt:row.createdAt,files:[],legacy:true};const files=await Promise.all(s.files.map(async f=>({kind:f.kind,bytes:f.bytes,available:await fileAvailable(id,f)})));return {id:row.id,bookId:row.bookId,status:row.status==="completed"&&files.some(f=>!f.available)?"expired":row.status,format:row.format,title:s.plan.title,revision:s.plan.revision,layout:s.plan.layout,pageCount:s.plan.pages.length,answerPageCount:s.plan.answerPages.length,width:s.plan.width,height:s.plan.height,createdAt:row.createdAt,completedAt:row.completedAt,files,errors:s.plan.errors,warnings:s.plan.warnings,acknowledgedAt:s.acknowledgedAt,error:s.error,legacy:false};}
+export async function fileAvailable(id:string,f:FileInfo){
+ try{const target=filePath(id,f.name),info=await fs.lstat(target);if(!info.isFile()||info.isSymbolicLink()||info.size!==f.bytes)return false;
+ const bytes=await fs.readFile(target);return requireHash(bytes)===f.sha256&&bytes.subarray(0,5).toString()==="%PDF-"&&bytes.subarray(-1024).includes(Buffer.from("%%EOF"));
+ }catch{return false;}
+}
+export async function studioDetails(owner:string,id:string){const row=await record(owner,id),s=snapshotOf(row.options);if(!s)return {id:row.id,bookId:row.bookId,status:row.status,format:row.format,createdAt:row.createdAt,files:[],legacy:true};const files=await Promise.all(s.files.map(async f=>({kind:f.kind,bytes:f.bytes,sha256:f.sha256,available:await fileAvailable(id,f)})));
+ let currentInterior:boolean|null=null;
+ if(row.status==="completed")try{currentInterior=sameInterior(s.plan,(await currentPlan(owner,row.bookId)).plan);}catch{/* Unknown is not current. */}
+ return {currentInterior,id:row.id,bookId:row.bookId,status:row.status==="completed"&&files.some(f=>!f.available)?"expired":row.status,format:row.format,title:s.plan.title,revision:s.plan.revision,layout:s.plan.layout,pageCount:s.plan.pages.length,answerPageCount:s.plan.answerPages.length,width:s.plan.width,height:s.plan.height,createdAt:row.createdAt,completedAt:row.completedAt,files,errors:s.plan.errors,warnings:s.plan.warnings,acknowledgedAt:s.acknowledgedAt,error:s.error,legacy:false};}
 export async function downloadStudio(owner:string,id:string,kind:string){const row=await record(owner,id),s=snapshotOf(row.options);if(!s||row.status!=="completed")throw new StudioExportError("Export not ready");const f=s.files.find(f=>f.kind===kind);if(!f||!await fileAvailable(id,f))throw new StudioExportError("File missing; retry this snapshot",404);const buffer=await fs.readFile(filePath(id,f.name));if(requireHash(buffer)!==f.sha256||buffer.subarray(0,5).toString()!=="%PDF-"||!buffer.subarray(-1024).includes(Buffer.from("%%EOF")))throw new StudioExportError("File integrity check failed; retry snapshot");return {buffer,title:s.plan.title+(kind==="answers"?" answers":"")};}
 
 export async function removeStudioFiles(owner:string,id:string){
