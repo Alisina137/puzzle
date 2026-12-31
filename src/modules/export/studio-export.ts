@@ -9,6 +9,7 @@ import {classic,planSchema,type DocumentPlan,type LayoutPlan} from "@/lib/compos
 import {readSource} from "@/modules/pdf/composer-source";
 import {compose,digest,renderPlan} from "@/modules/pdf/composer";
 export class StudioExportError extends Error{constructor(message:string,public status=409){super(message)}}
+export class StudioRevisionConflict extends StudioExportError{}
 const requireHash=(b:Buffer)=>createHash("sha256").update(b).digest("hex");
 const json=(x:unknown)=>JSON.parse(JSON.stringify(x)) as Prisma.InputJsonValue;
 type FileInfo={kind:"interior"|"answers";name:string;bytes:number;sha256:string};
@@ -24,7 +25,7 @@ export async function currentPlan(owner:string,id:string,override?:LayoutPlan){
 }
 export async function savePlan(owner:string,id:string,revision:string,layout:LayoutPlan){
  if(!await prisma.book.findFirst({where:{id,userId:owner}}))throw new StudioExportError("Project unavailable",404);
- return withOwnedBookLock(id,owner,async tx=>{const b=await tx.book.findUniqueOrThrow({where:{id}});if(b.updatedAt.toISOString()!==revision||!editableStatus(b.status))throw new StudioExportError("Project changed or is locked. Reload before saving.");
+ return withOwnedBookLock(id,owner,async tx=>{const b=await tx.book.findUniqueOrThrow({where:{id}});if(b.updatedAt.toISOString()!==revision)throw new StudioRevisionConflict("Project changed. Review the latest layout before saving.");if(!editableStatus(b.status))throw new StudioExportError("Project is read-only.");
  const updated=await tx.book.update({where:{id},data:{generationSettings:json(mergeStudio(b.generationSettings,{composer:layout})),updatedAt:new Date(Math.max(Date.now(),b.updatedAt.getTime()+1))}});return {revision:updated.updatedAt.toISOString()};});
 }
 export async function createStudioExport(owner:string,bookId:string,revision:string,token:string,acknowledged:boolean,key:string){

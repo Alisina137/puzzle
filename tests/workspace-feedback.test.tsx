@@ -19,7 +19,7 @@ test("skeleton is announced once and decorative placeholders are hidden",()=>{
   render(<WorkspaceSkeleton kind="table" label="Loading library" count={2}/>);
   const status=screen.getByRole("status",{name:"Loading library"});
   expect(status).toHaveAttribute("aria-busy","true");
-  expect(status.querySelector('[aria-hidden="true"]')?.children).toHaveLength(2);
+  expect(status.querySelector('div[aria-hidden="true"]')?.children).toHaveLength(2);
 });
 test("dialog closes on cancel and restores focus",()=>{
   const show=vi.fn(function(this:HTMLDialogElement){this.open=true;});

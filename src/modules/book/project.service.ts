@@ -11,6 +11,7 @@ import {mergeStudio,studioMetadata,editableStatus,type ProjectInput,type Project
 import {validatePuzzleContent,puzzleContentIdentity} from "@/lib/book-integrity";
 import {ConfigTemplateService} from "@/modules/config";
 export class ProjectConflict extends Error{}
+export class ProjectRevisionConflict extends ProjectConflict{}
 export class ProjectMissing extends Error{}
 const hash=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const json=(value:unknown)=>value as Prisma.InputJsonValue;

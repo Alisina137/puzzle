@@ -59,3 +59,11 @@ body { background: var(--background); color: var(--foreground); font-family: Ari
 .studio-section-nav button { transition:color 160ms ease,border-color 160ms ease,background-color 160ms ease; border-radius:6px 6px 0 0; }
 .studio-section-nav button:hover { background:#eef2ff; }
 @media (prefers-reduced-motion:reduce) { .studio-section-nav button { transition:none; } }
+
+.studio-loading { display:flex; align-items:center; justify-content:center; gap:12px; min-height:148px; padding:20px; color:var(--studio-muted); font-size:14px; }
+.studio-loading-compact { min-height:0; padding:6px 0; justify-content:flex-start; }
+.studio-spinner { width:24px; height:24px; flex:0 0 24px; border:3px solid var(--studio-border); border-top-color:var(--studio-brand); border-radius:50%; animation:studio-spin .8s linear infinite; }
+.studio-loading-compact .studio-spinner { width:16px; height:16px; flex-basis:16px; border-width:2px; }
+@keyframes studio-spin { to { transform:rotate(360deg); } }
+@media(prefers-reduced-motion:reduce) { .studio-spinner { animation:none; border-top-width:5px; } }
+.studio-conflict { border:1px solid #f5b76a; background:#fffbeb; color:#78350f; border-radius:12px; padding:18px; }

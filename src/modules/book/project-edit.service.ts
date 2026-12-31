@@ -1,14 +1,14 @@
 import {prisma} from "@/lib/prisma";
 import {Prisma} from "@prisma/client";
 import {withOwnedBookLock} from "./book-lock";
-import {ProjectConflict,ProjectMissing} from "./project.service";
+import {ProjectConflict,ProjectMissing,ProjectRevisionConflict} from "./project.service";
 import {editableStatus,mergeStudio,studioMetadata,type ProjectLayout} from "@/lib/project-contract";
 import {exactPermutation,validatePuzzleContent,isCompleteBook,puzzleContentIdentity} from "@/lib/book-integrity";
 export async function editProject(owner:string,id:string,input:{revision:string;title?:string;layout?:ProjectLayout;order?:string[];add?:number;remove?:string[]}){
  if(!await prisma.book.findFirst({where:{id,userId:owner},select:{id:true}}))throw new ProjectMissing("Project unavailable");
  return withOwnedBookLock(id,owner,async tx=>{
   const book=await tx.book.findUniqueOrThrow({where:{id}});
-  if(book.updatedAt.toISOString()!==input.revision)throw new ProjectConflict("Project changed. Reload before saving.");
+  if(book.updatedAt.toISOString()!==input.revision)throw new ProjectRevisionConflict("Project changed. Reload before saving.");
   if(!editableStatus(book.status)||await tx.generationJob.count({where:{bookId:id,status:{in:["queued","running","cancel-requested"]}}}))throw new ProjectConflict("Project is read-only during active work or archive");
   const links=await tx.bookPuzzle.findMany({where:{bookId:id},include:{puzzleVersion:true,solution:true},orderBy:{position:"asc"}});
   const ids=links.map(p=>p.id);

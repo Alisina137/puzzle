@@ -56,7 +56,52 @@ try{
  book=await getBook(id);assert.equal(book.bookPuzzles.length,10);const originalIds=book.bookPuzzles.map(x=>x.id);for(const p of book.bookPuzzles)assert.deepEqual(validateWordSearch(p.puzzleVersion.data,p.solution?.data),[]);
  assert.equal((await api("/api/jobs/"+retry.jobId)).status,"completed");
  const jobs=await api("/api/jobs?tab=history");assert.ok(jobs.items.some(x=>x.id===retry.jobId&&x.generatedCount===10));assert.ok((await api("/api/jobs/"+retry.jobId))._count.attempts>=10);
- await page.goto(origin+"/projects/"+id);await page.getByRole("heading",{name:"Phase 02 acceptance",exact:true}).waitFor();
+ // The editor must show a real loading state while its single authorized
+ // snapshot is held, then render the actual project after it is released.
+ let releaseEditor,startedEditor;const editorGate=new Promise(r=>releaseEditor=r),editorStarted=new Promise(r=>startedEditor=r);
+ const editorMatch="**/api/projects/"+id+"/editor";
+ const holdEditor=async route=>{startedEditor();await editorGate;try{await route.continue();}catch{}};
+ await page.route(editorMatch,holdEditor);
+ try{
+  await page.goto(origin+"/projects/"+id,{waitUntil:"domcontentloaded"});
+  await editorStarted;
+  await page.getByRole("status").filter({hasText:"Loading project details"}).waitFor();
+  releaseEditor();await page.getByRole("heading",{name:"Phase 02 acceptance",exact:true}).waitFor();
+ }finally{releaseEditor();await page.unroute(editorMatch,holdEditor);}
+ // Selection and zoom persist, and a quality issue opens its exact slot.
+ await page.getByRole("button",{name:"Next puzzle",exact:true}).click();
+ await page.getByLabel("Zoom").selectOption("125");await page.reload();
+ await page.getByLabel("Zoom").waitFor();assert.equal(await page.getByLabel("Zoom").inputValue(),"125");
+ assert.equal(await page.getByRole("button",{name:/Puzzle 2/}).getAttribute("aria-pressed"),"true");
+ await page.route(editorMatch,route=>route.fulfill({status:503,json:{error:"Could not load the project. Please retry."}}),{times:1});
+ await page.reload();
+ await page.getByRole("alert").filter({hasText:"Could not load the project"}).waitFor();
+ await page.getByRole("button",{name:"Retry",exact:true}).click();
+ await page.getByRole("heading",{name:"Phase 02 acceptance",exact:true}).waitFor();
+
+ await page.getByRole("button",{name:"Quality",exact:true}).click();
+ const qualityMatch="**/api/books/"+id+"/quality";
+ await page.route(qualityMatch,async route=>{
+  const response=await route.fetch(),body=await response.json();
+  body.data.details=body.data.details.map(d=>d.puzzleId===book.bookPuzzles[1].puzzle.id?{...d,status:"warning",issues:["Browser fixture issue"]}:d);
+  await route.fulfill({response,json:body});
+ });
+ try{
+  // Force a fresh quality read after installing the fixture.
+  await page.getByRole("button",{name:"Run validation"}).click();
+  await page.getByText("Browser fixture issue",{exact:true}).waitFor();
+  await page.getByRole("link",{name:"Open puzzle 2",exact:true}).click();
+  await page.getByRole("heading",{name:"Puzzle 2",exact:true}).waitFor();
+ }finally{await page.unroute(qualityMatch);}
+ // A rejected revision never changes the stored order.
+ const editMatch="**/api/projects/"+id+"/edit";
+ await page.route(editMatch,route=>route.fulfill({status:409,json:{error:"Project changed. Reload before saving.",code:"REVISION_CONFLICT"}}),{times:1});
+ await page.getByRole("button",{name:"Move puzzle 1 down",exact:true}).click();
+ await page.getByText("This project changed in another session",{exact:true}).waitFor();
+ await page.getByRole("button",{name:"Review latest version"}).click();
+ await page.getByRole("button",{name:"Discard my changes and load latest"}).click();
+ assert.deepEqual((await getBook(id)).bookPuzzles.map(s=>s.id),originalIds);
+
  await shot("03-editor");await page.getByRole("button",{name:"Move puzzle 1 down",exact:true}).click();
  await waitFor(async()=> (await getBook(id)).bookPuzzles[1].id===originalIds[0],"Reorder did not persist");
  await page.getByRole("button",{name:"Undo",exact:true}).click();await waitFor(async()=> (await getBook(id)).bookPuzzles[0].id===originalIds[0],"Undo did not restore order");await page.getByRole("button",{name:"Redo",exact:true}).click();await waitFor(async()=> (await getBook(id)).bookPuzzles[1].id===originalIds[0],"Redo did not restore order");
